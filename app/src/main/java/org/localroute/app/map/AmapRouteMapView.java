@@ -2,6 +2,7 @@ package org.localroute.app.map;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.PointF;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
@@ -190,6 +191,11 @@ public final class AmapRouteMapView implements RouteMapHost {
 
     @Override
     public void renderRoute(List<GeoPoint> points, boolean closed, boolean showVertices) {
+        renderRoute(points, closed, showVertices, -1);
+    }
+
+    @Override
+    public void renderRoute(List<GeoPoint> points, boolean closed, boolean showVertices, int selectedIndex) {
         clearRoute();
         if (map == null || points == null || points.isEmpty()) {
             return;
@@ -213,10 +219,12 @@ public final class AmapRouteMapView implements RouteMapHost {
             if (i > 0 && !showVertices) {
                 break;
             }
+            float hue = (i == selectedIndex)
+                    ? BitmapDescriptorFactory.HUE_AZURE : BitmapDescriptorFactory.HUE_ORANGE;
             Marker marker = map.addMarker(new MarkerOptions()
                     .position(toDisplay(points.get(i)))
                     .anchor(0.5f, 0.5f)
-                    .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE)));
+                    .icon(BitmapDescriptorFactory.defaultMarker(hue)));
             if (marker == null) {
                 continue;
             }
@@ -322,6 +330,19 @@ public final class AmapRouteMapView implements RouteMapHost {
             return null;
         }
         return ChinaShift.gcj02ToWgs84(target.latitude, target.longitude);
+    }
+
+    @Override
+    @Nullable
+    public PointF project(GeoPoint point) {
+        if (map == null) {
+            return null;
+        }
+        android.graphics.Point screen = map.getProjection().toScreenLocation(toDisplay(point));
+        if (screen == null) {
+            return null;
+        }
+        return new PointF(screen.x, screen.y);
     }
 
     @Override

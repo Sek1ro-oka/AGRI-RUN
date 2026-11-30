@@ -270,6 +270,48 @@
                         app:backgroundTint="@color/campus_mint"
                         app:cornerRadius="@dimen/radius_card" />
                 </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/rowDrawNodeOps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/buttonDrawMove"
+                        style="@style/Widget.Unloop.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/touch_min"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="@dimen/touch_min"
+                        android:paddingHorizontal="@dimen/space_lg"
+                        android:text="@string/campus_draw_move"
+                        android:textSize="@dimen/text_label" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/buttonDrawDelete"
+                        style="@style/Widget.Unloop.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/touch_min"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="@dimen/touch_min"
+                        android:paddingHorizontal="@dimen/space_lg"
+                        android:text="@string/campus_draw_delete"
+                        android:textColor="@color/campus_danger"
+                        android:textSize="@dimen/text_label" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/buttonDrawInsert"
+                        style="@style/Widget.Unloop.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/touch_min"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="@dimen/touch_min"
+                        android:paddingHorizontal="@dimen/space_lg"
+                        android:text="@string/campus_draw_insert"
+                        android:textSize="@dimen/text_label" />
+                </LinearLayout>
             </LinearLayout>
             <TextView
                 android:id="@+id/textMapStatus"

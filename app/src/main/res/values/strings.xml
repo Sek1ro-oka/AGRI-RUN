@@ -360,6 +360,12 @@
     <string name="campus_draw_cancel">取消</string>
     <string name="campus_draw_too_few">至少需要 3 个节点</string>
     <string name="campus_draw_too_many">最多 24 个节点</string>
+    <string name="campus_draw_move">移动此点</string>
+    <string name="campus_draw_delete">删除此点</string>
+    <string name="campus_draw_insert">在此后插入</string>
+    <string name="campus_draw_selected">已选中第 %1$d 个节点</string>
+    <string name="campus_draw_move_pending">再点一次地图移动该点</string>
+    <string name="campus_draw_insert_pending">再点一次地图插入新点</string>
     <string name="campus_draw_too_short">路线太短（至少 120 米）</string>
     <string name="campus_draw_too_long">路线太长（最多 800 米）</string>
     <string name="campus_draw_saved">已保存自定义路线：%1$s</string>

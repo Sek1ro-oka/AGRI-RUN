@@ -15,6 +15,7 @@ import android.provider.Settings;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.PointF;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -64,6 +65,8 @@ import org.localroute.app.campus.CampusRoute;
 import org.localroute.app.campus.CampusRouteCodec;
 import org.localroute.app.campus.PresetConflicts;
 import org.localroute.app.campus.PresetUnlock;
+import org.localroute.app.campus.RouteDraftEditor;
+import org.localroute.app.campus.VertexPicker;
 import org.localroute.app.databinding.ActivityCampusRunBinding;
 import org.localroute.app.databinding.DialogCampusRoutesBinding;
 import org.localroute.app.diagnostics.DiagnosticLog;
@@ -149,6 +152,9 @@ public final class CampusRunActivity extends AppCompatActivity {
     private static final int DEFAULT_PACE_RIDE = 200;
     private static final int DRAFT_MIN = 3;
     private static final int DRAFT_MAX = 24;
+    private static final int OP_NONE = 0;
+    private static final int OP_MOVE = 1;
+    private static final int OP_INSERT = 2;
     private static final double CUSTOM_MIN_METERS = 120d;
     private static final double CUSTOM_MAX_METERS = 800d;
     private static final long NATURAL_INTERVAL_MS = 2500L;
@@ -214,7 +220,9 @@ public final class CampusRunActivity extends AppCompatActivity {
 
     private boolean runScreenVisible;
     private boolean drawMode;
-    private final List<CampusPoint> draftPoints = new ArrayList<>();
+    private final RouteDraftEditor draftEditor = new RouteDraftEditor();
+    /** 待定的单点编辑操作：{@link #OP_NONE} / {@link #OP_MOVE} / {@link #OP_INSERT}。 */
+    private int pendingNodeOp = OP_NONE;
 
     /** 激活码导入中遇到重名、等页面可见后逐个询问的预设。 */
     private final List<PresetConflict> pendingPresetConflicts = new ArrayList<>();
@@ -804,9 +812,26 @@ public final class CampusRunActivity extends AppCompatActivity {
         binding.buttonEndRun.setOnClickListener(v -> requestStop());
 
         binding.buttonDrawUndo.setOnClickListener(v -> {
-            if (!draftPoints.isEmpty()) {
-                draftPoints.remove(draftPoints.size() - 1);
-                renderMapDraft();
+            pendingNodeOp = OP_NONE;
+            if (draftEditor.undo()) {
+                refreshDrawState();
+            }
+        });
+        binding.buttonDrawMove.setOnClickListener(v -> {
+            if (draftEditor.selectedIndex() >= 0) {
+                pendingNodeOp = OP_MOVE;
+                updateDrawBanner();
+            }
+        });
+        binding.buttonDrawDelete.setOnClickListener(v -> {
+            pendingNodeOp = OP_NONE;
+            if (draftEditor.removeSelected()) {
+                refreshDrawState();
+            }
+        });
+        binding.buttonDrawInsert.setOnClickListener(v -> {
+            if (draftEditor.selectedIndex() >= 0) {
+                pendingNodeOp = OP_INSERT;
                 updateDrawBanner();
             }
         });
@@ -831,8 +856,7 @@ public final class CampusRunActivity extends AppCompatActivity {
     private void setupMap() {
         RouteMapController.OnMapClickListener listener = point -> {
             if (drawMode) {
-                // 自定义路线仍按固定比例存成设计坐标，底图显示的是真实地点。
-                addDraftPoint(CampusGeo.toDesign(point, CampusRoute.CUSTOM_METERS_PER_UNIT));
+                onDrawMapTap(point);
             }
         };
         MapBackendPolicy.Decision backend = MapBackendPolicy.choose(
@@ -932,15 +956,85 @@ public final class CampusRunActivity extends AppCompatActivity {
         if (mapHost == null) {
             return;
         }
-        if (draftPoints.isEmpty()) {
+        if (draftEditor.size() == 0) {
             renderedRoute = null;
             syncMapRoute(false);
             return;
         }
         renderedRoute = null;
         mapHost.renderRoute(
-                CampusGeo.toGeoList(draftPoints, CampusRoute.CUSTOM_METERS_PER_UNIT),
-                draftPoints.size() >= 3, true);
+                CampusGeo.toGeoList(draftEditor.points(), CampusRoute.CUSTOM_METERS_PER_UNIT),
+                draftEditor.size() >= 3, true, draftEditor.selectedIndex());
+    }
+
+    /** 绘制态点击：先执行待定的移动/插入，其次命中已有节点选中它，否则新增一个节点。 */
+    private void onDrawMapTap(GeoPoint point) {
+        if (pendingNodeOp == OP_MOVE || pendingNodeOp == OP_INSERT) {
+            applyPendingNodeOp(point);
+            return;
+        }
+        int hit = hitTestNode(point);
+        if (hit >= 0) {
+            selectNode(hit);
+            return;
+        }
+        draftEditor.clearSelection();
+        // 自定义路线仍按固定比例存成设计坐标，底图显示的是真实地点。
+        addDraftPoint(CampusGeo.toDesign(point, CampusRoute.CUSTOM_METERS_PER_UNIT));
+    }
+
+    /** 命中检测：把航点与点击点都投影到屏幕像素，找半径内的最近节点。 */
+    private int hitTestNode(GeoPoint point) {
+        if (mapHost == null || draftEditor.size() == 0) {
+            return -1;
+        }
+        PointF tap = mapHost.project(point);
+        if (tap == null) {
+            return -1;
+        }
+        List<GeoPoint> geo = CampusGeo.toGeoList(
+                draftEditor.points(), CampusRoute.CUSTOM_METERS_PER_UNIT);
+        float[] xs = new float[geo.size()];
+        float[] ys = new float[geo.size()];
+        for (int i = 0; i < geo.size(); i++) {
+            PointF screen = mapHost.project(geo.get(i));
+            if (screen == null) {
+                return -1;
+            }
+            xs[i] = screen.x;
+            ys[i] = screen.y;
+        }
+        float radius = 24f * getResources().getDisplayMetrics().density;
+        return VertexPicker.nearest(xs, ys, tap.x, tap.y, radius);
+    }
+
+    private void selectNode(int index) {
+        if (draftEditor.select(index)) {
+            pendingNodeOp = OP_NONE;
+            refreshDrawState();
+        }
+    }
+
+    /** 执行待定的「移动 / 在此后插入」，目标位置由下一次点击给出。 */
+    private void applyPendingNodeOp(GeoPoint point) {
+        CampusPoint design = CampusGeo.toDesign(point, CampusRoute.CUSTOM_METERS_PER_UNIT);
+        if (pendingNodeOp == OP_MOVE) {
+            draftEditor.moveSelected(design);
+        } else if (pendingNodeOp == OP_INSERT) {
+            if (draftEditor.size() >= DRAFT_MAX) {
+                toast(getString(R.string.campus_draw_too_many));
+            } else {
+                draftEditor.insertAfterSelected(design, DRAFT_MAX);
+            }
+        }
+        pendingNodeOp = OP_NONE;
+        refreshDrawState();
+    }
+
+    /** 一次刷新绘制态：重画底图节点并更新顶部横幅与选中态按钮。 */
+    private void refreshDrawState() {
+        renderMapDraft();
+        updateDrawBanner();
     }
 
     /** 请求把镜头框住当前路线；地图或页面还没就绪时，等就绪回调再取景。 */
@@ -2487,10 +2581,12 @@ public final class CampusRunActivity extends AppCompatActivity {
         drawMode = true;
         showResult = false;
         resultRequested = false;
-        draftPoints.clear();
         if (editTarget != null) {
-            draftPoints.addAll(editTarget.waypointsForSave());
+            draftEditor.load(editTarget.waypointsForSave());
+        } else {
+            draftEditor.clear();
         }
+        pendingNodeOp = OP_NONE;
         binding.drawBar.setVisibility(View.VISIBLE);
         updateDrawBanner();
         renderedRoute = null;
@@ -2507,7 +2603,8 @@ public final class CampusRunActivity extends AppCompatActivity {
     private void exitDrawMode() {
         drawMode = false;
         editingRouteId = null;
-        draftPoints.clear();
+        draftEditor.clear();
+        pendingNodeOp = OP_NONE;
         binding.drawBar.setVisibility(View.GONE);
         renderedRoute = null;
         syncMapRoute(true);
@@ -2515,23 +2612,33 @@ public final class CampusRunActivity extends AppCompatActivity {
     }
 
     private void addDraftPoint(CampusPoint point) {
-        if (draftPoints.size() >= DRAFT_MAX) {
+        if (!draftEditor.addPoint(point, DRAFT_MAX)) {
             toast(getString(R.string.campus_draw_too_many));
             return;
         }
-        draftPoints.add(point);
-        renderMapDraft();
-        updateDrawBanner();
+        refreshDrawState();
     }
 
     private void updateDrawBanner() {
-        binding.textDrawBanner.setText(getString(editingRouteId == null
-                ? R.string.campus_draw_count : R.string.campus_draw_count_edit,
-                draftPoints.size()));
+        int selected = draftEditor.selectedIndex();
+        final String text;
+        if (pendingNodeOp == OP_MOVE) {
+            text = getString(R.string.campus_draw_move_pending);
+        } else if (pendingNodeOp == OP_INSERT) {
+            text = getString(R.string.campus_draw_insert_pending);
+        } else if (selected >= 0) {
+            text = getString(R.string.campus_draw_selected, selected + 1);
+        } else {
+            text = getString(editingRouteId == null
+                    ? R.string.campus_draw_count : R.string.campus_draw_count_edit,
+                    draftEditor.size());
+        }
+        binding.textDrawBanner.setText(text);
+        binding.rowDrawNodeOps.setVisibility(selected >= 0 ? View.VISIBLE : View.GONE);
     }
 
     private void finishDrawMode() {
-        if (draftPoints.size() < DRAFT_MIN) {
+        if (draftEditor.size() < DRAFT_MIN) {
             toast(getString(R.string.campus_draw_too_few));
             return;
         }
@@ -2544,7 +2651,7 @@ public final class CampusRunActivity extends AppCompatActivity {
         } else {
             suggestedName = getString(R.string.campus_route_name_default, customRoutes.size() + 1);
         }
-        CampusRoute candidate = CampusRoute.custom(id, suggestedName, new ArrayList<>(draftPoints));
+        CampusRoute candidate = CampusRoute.custom(id, suggestedName, new ArrayList<>(draftEditor.points()));
         if (candidate.lapMeters() < CUSTOM_MIN_METERS) {
             toast(getString(R.string.campus_draw_too_short));
             return;

@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PointF;
 import android.graphics.RectF;
 
 import androidx.annotation.NonNull;
@@ -60,15 +61,19 @@ public final class RouteMapController implements RouteMapHost {
     private static final String SOURCE_LINE = "route-line";
     private static final String SOURCE_VERTICES = "route-vertices";
     private static final String SOURCE_START = "route-start";
+    private static final String SOURCE_SELECTED = "route-selected";
     private static final String SOURCE_RUNNER = "run-position";
     private static final String LAYER_BACKGROUND = "background";
     private static final String LAYER_RASTER = "osm-raster";
     private static final String LAYER_LINE = "route-line-layer";
     private static final String LAYER_VERTICES = "route-vertices-layer";
     private static final String LAYER_START = "route-start-layer";
+    private static final String LAYER_SELECTED = "route-selected-layer";
     private static final String LAYER_RUNNER = "run-position-layer";
     /** 选点用的探针图钉位图；起点和中间节点共用。 */
     private static final String PIN_IMAGE = "route-pin";
+    /** 选中节点的高亮图钉（蓝色），与普通橙色图钉区分。 */
+    private static final String SELECTED_IMAGE = "route-pin-selected";
 
     /** 样式加载的看门狗：超过这个时间还没回调，就认为瓦片/样式加载失败。 */
     private static final long STYLE_TIMEOUT_MS = 10_000L;
@@ -119,6 +124,7 @@ public final class RouteMapController implements RouteMapHost {
     private List<GeoPoint> cachedPoints = new ArrayList<>();
     private boolean cachedClosed;
     private boolean cachedVertices = true;
+    private int cachedSelectedIndex = -1;
     @Nullable
     private GeoPoint cachedRunner;
 
@@ -453,8 +459,10 @@ public final class RouteMapController implements RouteMapHost {
         loaded.addSource(new GeoJsonSource(SOURCE_LINE));
         loaded.addSource(new GeoJsonSource(SOURCE_VERTICES));
         loaded.addSource(new GeoJsonSource(SOURCE_START));
+        loaded.addSource(new GeoJsonSource(SOURCE_SELECTED));
         loaded.addSource(new GeoJsonSource(SOURCE_RUNNER));
-        loaded.addImage(PIN_IMAGE, createPinBitmap());
+        loaded.addImage(PIN_IMAGE, createPinBitmap(0xFFE65100));
+        loaded.addImage(SELECTED_IMAGE, createPinBitmap(0xFF1565C0));
         loaded.addLayer(new LineLayer(LAYER_LINE, SOURCE_LINE)
                 .withProperties(
                         PropertyFactory.lineColor(0xFF1B5E20),
@@ -479,6 +487,13 @@ public final class RouteMapController implements RouteMapHost {
                         PropertyFactory.iconAllowOverlap(true),
                         PropertyFactory.iconIgnorePlacement(true),
                         PropertyFactory.iconSize(1f)));
+        loaded.addLayer(new SymbolLayer(LAYER_SELECTED, SOURCE_SELECTED)
+                .withProperties(
+                        PropertyFactory.iconImage(SELECTED_IMAGE),
+                        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                        PropertyFactory.iconAllowOverlap(true),
+                        PropertyFactory.iconIgnorePlacement(true),
+                        PropertyFactory.iconSize(1.15f)));
         loaded.addLayer(new CircleLayer(LAYER_RUNNER, SOURCE_RUNNER)
                 .withProperties(
                         PropertyFactory.circleColor(0xFFD32F2F),
@@ -487,9 +502,9 @@ public final class RouteMapController implements RouteMapHost {
                         PropertyFactory.circleStrokeColor(0xFFFFFFFF)));
     }
 
-    /** 画一枚橙色的地图探针：圆头、白色描边、白色圆孔，钉尖朝下。 */
+    /** 画一枚地图探针（填色可指定）：圆头、白色描边、白色圆孔，钉尖朝下。 */
     @NonNull
-    private Bitmap createPinBitmap() {
+    private Bitmap createPinBitmap(int fillColor) {
         float density = mapView.getContext().getResources().getDisplayMetrics().density;
         int width = Math.round(28 * density);
         int height = Math.round(40 * density);
@@ -515,7 +530,7 @@ public final class RouteMapController implements RouteMapHost {
 
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         fill.setStyle(Paint.Style.FILL);
-        fill.setColor(0xFFE65100);
+        fill.setColor(fillColor);
         canvas.drawPath(pin, fill);
 
         Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -557,11 +572,17 @@ public final class RouteMapController implements RouteMapHost {
 
     @Override
     public void renderRoute(@NonNull List<GeoPoint> points, boolean closed, boolean showVertices) {
+        renderRoute(points, closed, showVertices, -1);
+    }
+
+    @Override
+    public void renderRoute(@NonNull List<GeoPoint> points, boolean closed, boolean showVertices, int selectedIndex) {
         // 先复制再缓存：调用方（编辑器 ViewModel）传的是可变列表，稍后增删节点时
         // 如果直接持有同一引用，缓存会跟着变，切源重放就会拿到错误的历史状态。
         cachedPoints = new ArrayList<>(points);
         cachedClosed = closed;
         cachedVertices = showVertices;
+        cachedSelectedIndex = selectedIndex;
         drawRoute();
     }
 
@@ -604,6 +625,12 @@ public final class RouteMapController implements RouteMapHost {
             startFeatures.add(Feature.fromGeometry(toDisplayPoint(points.get(0))));
         }
         setGeoJson(SOURCE_START, FeatureCollection.fromFeatures(startFeatures));
+
+        List<Feature> selectedFeatures = new ArrayList<>();
+        if (cachedSelectedIndex >= 0 && cachedSelectedIndex < points.size()) {
+            selectedFeatures.add(Feature.fromGeometry(toDisplayPoint(points.get(cachedSelectedIndex))));
+        }
+        setGeoJson(SOURCE_SELECTED, FeatureCollection.fromFeatures(selectedFeatures));
     }
 
     /** 更新当前模拟位置；{@code position == null} 时清除。 */
@@ -719,6 +746,16 @@ public final class RouteMapController implements RouteMapHost {
         }
         LatLng target = map.getCameraPosition().target;
         return fromDisplay(target.getLatitude(), target.getLongitude());
+    }
+
+    /** WGS-84 点 → 屏幕像素坐标；地图未就绪时返回 null（用于节点命中检测）。 */
+    @Override
+    @Nullable
+    public PointF project(@NonNull GeoPoint point) {
+        if (map == null) {
+            return null;
+        }
+        return map.getProjection().toScreenLocation(toDisplay(point));
     }
 
     /** 该点是否落在当前可见范围内；地图没就绪时按「不可见」处理，让调用方重新取景。 */
