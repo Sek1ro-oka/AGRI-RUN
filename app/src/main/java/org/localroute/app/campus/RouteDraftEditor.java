@@ -62,14 +62,13 @@ public final class RouteDraftEditor {
         return true;
     }
 
-    /** 移动选中节点到新位置；无选中时返回 false。 */
+    /** 移动选中节点到新位置并保持选中（供方向键连续微调）；无选中时返回 false。 */
     public boolean moveSelected(CampusPoint point) {
         if (!hasSelection()) {
             return false;
         }
         snapshot();
         points.set(selectedIndex, point);
-        selectedIndex = -1;
         return true;
     }
 

@@ -70,6 +70,15 @@ public interface RouteMapHost {
         return null;
     }
 
+    /**
+     * 把屏幕像素坐标反投影回 WGS-84 点；地图尚未就绪时返回 null。
+     * 与 {@link #project(GeoPoint)} 互为逆运算，供方向键按屏幕距离微调节点。
+     */
+    @Nullable
+    default GeoPoint unproject(PointF screen) {
+        return null;
+    }
+
     void fitRoute(List<GeoPoint> points);
 
     /** 把镜头移到某个点并放大（定位到当前位置、外部跳转都用它）。 */

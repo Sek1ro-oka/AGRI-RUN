@@ -758,6 +758,20 @@ public final class RouteMapController implements RouteMapHost {
         return map.getProjection().toScreenLocation(toDisplay(point));
     }
 
+    /** 屏幕像素坐标 → WGS-84 点；地图未就绪时返回 null（方向键微调节点用）。 */
+    @Override
+    @Nullable
+    public GeoPoint unproject(@NonNull PointF screen) {
+        if (map == null) {
+            return null;
+        }
+        LatLng latLng = map.getProjection().fromScreenLocation(screen);
+        if (latLng == null) {
+            return null;
+        }
+        return fromDisplay(latLng.getLatitude(), latLng.getLongitude());
+    }
+
     /** 该点是否落在当前可见范围内；地图没就绪时按「不可见」处理，让调用方重新取景。 */
     public boolean isVisible(@NonNull GeoPoint point) {
         if (map == null) {

@@ -153,8 +153,8 @@ public final class CampusRunActivity extends AppCompatActivity {
     private static final int DRAFT_MIN = 3;
     private static final int DRAFT_MAX = 24;
     private static final int OP_NONE = 0;
-    private static final int OP_MOVE = 1;
-    private static final int OP_INSERT = 2;
+    private static final int OP_INSERT = 1;
+    private static final float NUDGE_STEP_DP = 16f;
     private static final double CUSTOM_MIN_METERS = 120d;
     private static final double CUSTOM_MAX_METERS = 800d;
     private static final long NATURAL_INTERVAL_MS = 2500L;
@@ -221,7 +221,7 @@ public final class CampusRunActivity extends AppCompatActivity {
     private boolean runScreenVisible;
     private boolean drawMode;
     private final RouteDraftEditor draftEditor = new RouteDraftEditor();
-    /** 待定的单点编辑操作：{@link #OP_NONE} / {@link #OP_MOVE} / {@link #OP_INSERT}。 */
+    /** 待定的单点编辑操作：{@link #OP_NONE} / {@link #OP_INSERT}。 */
     private int pendingNodeOp = OP_NONE;
 
     /** 激活码导入中遇到重名、等页面可见后逐个询问的预设。 */
@@ -817,12 +817,10 @@ public final class CampusRunActivity extends AppCompatActivity {
                 refreshDrawState();
             }
         });
-        binding.buttonDrawMove.setOnClickListener(v -> {
-            if (draftEditor.selectedIndex() >= 0) {
-                pendingNodeOp = OP_MOVE;
-                updateDrawBanner();
-            }
-        });
+        binding.buttonNudgeLeft.setOnClickListener(v -> nudgeSelected(-NUDGE_STEP_DP, 0f));
+        binding.buttonNudgeUp.setOnClickListener(v -> nudgeSelected(0f, -NUDGE_STEP_DP));
+        binding.buttonNudgeDown.setOnClickListener(v -> nudgeSelected(0f, NUDGE_STEP_DP));
+        binding.buttonNudgeRight.setOnClickListener(v -> nudgeSelected(NUDGE_STEP_DP, 0f));
         binding.buttonDrawDelete.setOnClickListener(v -> {
             pendingNodeOp = OP_NONE;
             if (draftEditor.removeSelected()) {
@@ -969,7 +967,7 @@ public final class CampusRunActivity extends AppCompatActivity {
 
     /** 绘制态点击：先执行待定的移动/插入，其次命中已有节点选中它，否则新增一个节点。 */
     private void onDrawMapTap(GeoPoint point) {
-        if (pendingNodeOp == OP_MOVE || pendingNodeOp == OP_INSERT) {
+        if (pendingNodeOp == OP_INSERT) {
             applyPendingNodeOp(point);
             return;
         }
@@ -1015,12 +1013,10 @@ public final class CampusRunActivity extends AppCompatActivity {
         }
     }
 
-    /** 执行待定的「移动 / 在此后插入」，目标位置由下一次点击给出。 */
+    /** 执行待定的「在此后插入」，目标位置由下一次点击给出。 */
     private void applyPendingNodeOp(GeoPoint point) {
         CampusPoint design = CampusGeo.toDesign(point, CampusRoute.CUSTOM_METERS_PER_UNIT);
-        if (pendingNodeOp == OP_MOVE) {
-            draftEditor.moveSelected(design);
-        } else if (pendingNodeOp == OP_INSERT) {
+        if (pendingNodeOp == OP_INSERT) {
             if (draftEditor.size() >= DRAFT_MAX) {
                 toast(getString(R.string.campus_draw_too_many));
             } else {
@@ -1028,6 +1024,28 @@ public final class CampusRunActivity extends AppCompatActivity {
             }
         }
         pendingNodeOp = OP_NONE;
+        refreshDrawState();
+    }
+
+    /** 方向键微调选中节点：按固定屏幕距离（dp）在当前地图比例下换算成地理位移，并保持选中以便连续微调。 */
+    private void nudgeSelected(float dxDp, float dyDp) {
+        int index = draftEditor.selectedIndex();
+        if (index < 0 || mapHost == null) {
+            return;
+        }
+        GeoPoint current = CampusGeo.toGeo(
+                draftEditor.points().get(index), CampusRoute.CUSTOM_METERS_PER_UNIT);
+        PointF screen = mapHost.project(current);
+        if (screen == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        PointF target = new PointF(screen.x + dxDp * density, screen.y + dyDp * density);
+        GeoPoint nudged = mapHost.unproject(target);
+        if (nudged == null) {
+            return;
+        }
+        draftEditor.moveSelected(CampusGeo.toDesign(nudged, CampusRoute.CUSTOM_METERS_PER_UNIT));
         refreshDrawState();
     }
 
@@ -2622,9 +2640,7 @@ public final class CampusRunActivity extends AppCompatActivity {
     private void updateDrawBanner() {
         int selected = draftEditor.selectedIndex();
         final String text;
-        if (pendingNodeOp == OP_MOVE) {
-            text = getString(R.string.campus_draw_move_pending);
-        } else if (pendingNodeOp == OP_INSERT) {
+        if (pendingNodeOp == OP_INSERT) {
             text = getString(R.string.campus_draw_insert_pending);
         } else if (selected >= 0) {
             text = getString(R.string.campus_draw_selected, selected + 1);

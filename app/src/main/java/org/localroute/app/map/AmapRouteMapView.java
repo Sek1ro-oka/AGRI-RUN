@@ -346,6 +346,20 @@ public final class AmapRouteMapView implements RouteMapHost {
     }
 
     @Override
+    @Nullable
+    public GeoPoint unproject(PointF screen) {
+        if (map == null) {
+            return null;
+        }
+        android.graphics.Point pt = new android.graphics.Point(Math.round(screen.x), Math.round(screen.y));
+        LatLng latLng = map.getProjection().fromScreenLocation(pt);
+        if (latLng == null) {
+            return null;
+        }
+        return ChinaShift.gcj02ToWgs84(latLng.latitude, latLng.longitude);
+    }
+
+    @Override
     public boolean isVisible(GeoPoint point) {
         if (map == null) {
             return false;

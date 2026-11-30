@@ -46,7 +46,7 @@ public class RouteDraftEditorTest {
     }
 
     @Test
-    public void moveSelected_replacesPointAndClearsSelection() {
+    public void moveSelected_replacesPointAndKeepsSelection() {
         RouteDraftEditor editor = new RouteDraftEditor();
         editor.addPoint(p(1, 1), 3);
         editor.addPoint(p(2, 2), 3);
@@ -54,7 +54,7 @@ public class RouteDraftEditorTest {
         editor.select(1);
         assertTrue(editor.moveSelected(p(9, 9)));
         assertEquals(9d, editor.points().get(1).x, 0d);
-        assertEquals(-1, editor.selectedIndex());
+        assertEquals(1, editor.selectedIndex());
     }
 
     @Test

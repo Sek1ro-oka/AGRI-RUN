@@ -766,19 +766,21 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 
 需求来源：Issue #41「路线编辑支持单独修改已有点（当前只能撤销末点或新增点）」——绘制路线时只能「撤销」（删末点）或「新增点」，无法选中、移动、删除或插入中间某个点。验收：点选已有节点后可移动/删除/在其后插入；撤销改为记录操作而非只删末点；命中半径 ≥ 24dp；单测覆盖选中/移动/删除/插入与撤销路径。
 
+> 2026-11-30 跟进：实机反馈「移动=先按钮再点地图」手感差，已改为选中后用「←↑↓→」方向键按屏幕距离（16dp，随地图缩放比例变化）微调并保持选中、可连按；下表相关行已同步。
+
 | 位置 | 内容 |
 | --- | --- |
 | `campus/RouteDraftEditor`（新） | 纯 Java 草稿编辑器，替代 `CampusRunActivity` 里的 `List<CampusPoint> draftPoints`：`points()`(unmodifiable)/`size()`/`selectedIndex()`/`select(int)`/`clearSelection()`/`addPoint(CampusPoint,int max)`/`moveSelected(CampusPoint)`/`removeSelected()`/`insertAfterSelected(CampusPoint,int max)`/`undo()`/`canUndo()`/`clear()`/`load(List<CampusPoint>)`。撤销用快照栈 `Deque<List<CampusPoint>>`，每次改动前 push 副本并 `removeLast` 裁剪到 `MAX_UNDO=200`；undo 恢复前一状态并清选中 |
 | `campus/VertexPicker`（新） | 纯几何最近点命中：`nearest(xs,ys,tapX,tapY,maxPx)`，超半径/空/长度不一致返回 -1 |
-| `map/RouteMapHost` | 新增 `default PointF project(GeoPoint)`（默认返回 null）与 `default void renderRoute(...,boolean showVertices,int selectedIndex)`（委托 3-arg，selectedIndex=-1） |
-| `map/RouteMapController` | 新增 `SOURCE_SELECTED`/`LAYER_SELECTED`/`SELECTED_IMAGE` 与 `cachedSelectedIndex`；选中节点用蓝色图钉（0xFF1565C0）单独渲染（图层插在起点与跑者之间，iconSize 1.15f）；`createPinBitmap` 改 `createPinBitmap(int fillColor)`（普通橙 0xFFE65100）；新增 `project(GeoPoint)` = `map.getProjection().toScreenLocation(toDisplay(point))` |
-| `map/AmapRouteMapView` | `renderRoute` 4-arg 中 `hue = (i==selectedIndex) ? HUE_AZURE : HUE_ORANGE`；新增 `project(GeoPoint)` = `map.getProjection().toScreenLocation(...)` |
-| `ui/CampusRunActivity` | 绘制态字段改为 `RouteDraftEditor draftEditor` + `int pendingNodeOp`（OP_NONE/OP_MOVE/OP_INSERT）。点击地图 → `onDrawMapTap`：有 pending 操作则执行；否则命中检测（`hitTestNode` 用 `mapHost.project` 把全部航点投影到屏幕，24dp×density 半径，`VertexPicker.nearest`）→ 命中则选中，未命中则清选中并新增点。选中后 drawBar 出现第二行「移动此点 / 删除此点 / 在此后插入」；移动/插入点按钮置 pending，下次点击落地；删除即时生效。`enterDrawMode`→`draftEditor.load`；`exitDrawMode`→`clear`；`renderMapDraft` 传 `selectedIndex`；`updateDrawBanner` 按选中/待定状态换文案并显隐第二行；`finishDrawMode` 用 `draftEditor.size()/points()` |
-| `res/layout/activity_campus_run.xml` | drawBar 内新增第二行 `rowDrawNodeOps`（`buttonDrawMove/Delete/Insert`，默认 gone；删除钮 textColor=@color/campus_danger） |
-| `res/values/strings.xml` | 新增 6 条：campus_draw_move/campus_draw_delete/campus_draw_insert/campus_draw_selected/campus_draw_move_pending/campus_draw_insert_pending |
+| `map/RouteMapHost` | 新增 `default PointF project(GeoPoint)`（默认返回 null）、`default GeoPoint unproject(PointF)`（默认返回 null）与 `default void renderRoute(...,boolean showVertices,int selectedIndex)`（委托 3-arg，selectedIndex=-1） |
+| `map/RouteMapController` | 新增 `SOURCE_SELECTED`/`LAYER_SELECTED`/`SELECTED_IMAGE` 与 `cachedSelectedIndex`；选中节点用蓝色图钉（0xFF1565C0）单独渲染（图层插在起点与跑者之间，iconSize 1.15f）；`createPinBitmap` 改 `createPinBitmap(int fillColor)`（普通橙 0xFFE65100）；新增 `project(GeoPoint)` = `map.getProjection().toScreenLocation(toDisplay(point))` 与 `unproject(PointF)` = `map.getProjection().fromScreenLocation(...)` → `fromDisplay`（供方向键微调） |
+| `map/AmapRouteMapView` | `renderRoute` 4-arg 中 `hue = (i==selectedIndex) ? HUE_AZURE : HUE_ORANGE`；新增 `project(GeoPoint)` = `map.getProjection().toScreenLocation(...)` 与 `unproject(PointF)` = `map.getProjection().fromScreenLocation(...)` → `ChinaShift.gcj02ToWgs84` |
+| `ui/CampusRunActivity` | 绘制态字段改为 `RouteDraftEditor draftEditor` + `int pendingNodeOp`（OP_NONE/OP_INSERT）。点击地图 → `onDrawMapTap`：有 pending 插入则执行；否则命中检测（`hitTestNode` 用 `mapHost.project` 把全部航点投影到屏幕，24dp×density 半径，`VertexPicker.nearest`）→ 命中则选中，未命中则清选中并新增点。选中后 drawBar 出现第二行「←↑↓→ 方向键微调 / 删除此点 / 在此后插入」；方向键经 `project`→屏幕偏移 `NUDGE_STEP_DP=16dp`→`unproject` 按当前地图比例换算成地理位移并保持选中、可连按；删除即时生效；插入仍为「先按钮、再点地图」。`enterDrawMode`→`draftEditor.load`；`exitDrawMode`→`clear`；`renderMapDraft` 传 `selectedIndex`；`updateDrawBanner` 按选中/待定状态换文案并显隐第二行；`finishDrawMode` 用 `draftEditor.size()/points()` |
+| `res/layout/activity_campus_run.xml` | drawBar 内新增第二行 `rowDrawNodeOps`（微调子行 `buttonNudgeLeft/Up/Down/Right` + 操作子行 `buttonDrawDelete/Insert`，默认 gone；删除钮 textColor=@color/campus_danger） |
+| `res/values/strings.xml` | 新增 `campus_draw_nudge_left/right/up/down`（箭头）与 `*_desc`（向左/右/上/下微调）共 8 条；`campus_draw_selected` 改为「已选中第 %1$d 个节点 · 方向键微调位置」；删除 campus_draw_move/campus_draw_move_pending |
 | 测试 | 新增 `RouteDraftEditorTest`（16 例：add/上限/select/move/remove/insert/undo/undo 裁剪到 MAX_UNDO/load/clear）与 `VertexPickerTest`（7 例：最近/超距/空/null/长度不一致/边界） |
 
-已知取舍：① 撤销语义从「删末点」改为「撤销上一次操作」，覆盖增/移/删/插四类改动，符合 #41「撤销改记录操作」的验收，但与旧「撤销=删末点」不再等价（旧行为本就只有删末点一种操作）；② 命中用「点击点是否落在某顶点 24dp 圆内」，选中最先命中的最近点；两顶点重叠时取屏幕距离最近者，不做层叠消歧；③ 删除点即时生效且不要求至少留 N 点（仅「完成」时校验 ≥ DRAFT_MIN=3），删空后仍处绘制态、横幅显示 0 点；④ 移动/插入是「先按按钮、再点地图」两步，不拖拽；⑤ 选中态只影响地图渲染与工具栏显隐，不改变 `finishDrawMode` 的闭合/长度校验逻辑；⑥ 两个地图后端都新增了 `project` 与 4-arg `renderRoute`，默认实现兼容旧调用方（VirtualLocationActivity 不传 selectedIndex 不受影响）。
+已知取舍：① 撤销语义从「删末点」改为「撤销上一次操作」，覆盖增/移/删/插四类改动，符合 #41「撤销改记录操作」的验收，但与旧「撤销=删末点」不再等价（旧行为本就只有删末点一种操作）；② 命中用「点击点是否落在某顶点 24dp 圆内」，选中最先命中的最近点；两顶点重叠时取屏幕距离最近者，不做层叠消歧；③ 删除点即时生效且不要求至少留 N 点（仅「完成」时校验 ≥ DRAFT_MIN=3），删空后仍处绘制态、横幅显示 0 点；④ 移动是方向键按固定屏幕距离（16dp）微调，位移随地图缩放比例变化（放大=小步、缩小=大步），并保持选中可连按；插入仍是「先按按钮、再点地图」两步，不拖拽；⑤ 选中态只影响地图渲染与工具栏显隐，不改变 `finishDrawMode` 的闭合/长度校验逻辑；⑥ 两个地图后端都新增了 `project` 与 4-arg `renderRoute`，默认实现兼容旧调用方（VirtualLocationActivity 不传 selectedIndex 不受影响）。
 
 验证（分口径）：
 
