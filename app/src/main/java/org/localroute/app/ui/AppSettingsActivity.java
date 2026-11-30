@@ -453,7 +453,7 @@ public class AppSettingsActivity extends AppCompatActivity {
                 }
                 return getString(R.string.reminder_status_season_next,
                         ReminderCenter.dateLabel(entry.nextDate, today),
-                        getString(StudySchedule.seasonForMonth(entry.nextDate.getMonthValue())
+                        getString(StudySchedule.seasonForDate(entry.nextDate)
                                 == StudySchedule.SEASON_SUMMER
                                 ? R.string.study_season_summer : R.string.study_season_winter));
             case UPDATE:

@@ -192,7 +192,7 @@ public final class StudyTimetableStore {
                 loadTotalWeeks(context));
     }
 
-    /** 未手动选择时按当前月份推断：5-10 月夏令时，其余冬令时。 */
+    /** 未手动选择时按当前日期推断：5 月 1 日至 10 月 7 日夏令时，10 月 8 日起冬令时。 */
     public static int loadSeason(Context context) {
         int stored = prefs(context).getInt(KEY_SEASON, -1);
         if (stored == StudySchedule.SEASON_WINTER || stored == StudySchedule.SEASON_SUMMER) {
@@ -286,6 +286,7 @@ public final class StudyTimetableStore {
     /**
      * 旧版只存了每节课分钟数：套用该季默认起点，保留原节长；若节长过大导致时段
      * 重叠（如 120 分钟撑爆上午），回退到该季默认作息，至少保证课表可用。
+     * 5 节排不下但旧版 4 节排得下时，保留旧布局与用户的节长，不悄悄改回 45 分钟。
      */
     @NonNull
     static StudySchedule migrateLegacy(int season, int legacyMinutes) {
@@ -295,7 +296,18 @@ public final class StudyTimetableStore {
             return defaults;
         }
         StudySchedule migrated = defaults.withPeriodMinutes(legacyMinutes);
-        return migrated.isValid() ? migrated : defaults;
+        if (migrated.isValid()) {
+            return migrated;
+        }
+        StudySchedule oldLayout = defaults
+                .withPeriodCount(StudySchedule.SEGMENT_MORNING,
+                        StudySchedule.OLD_DEFAULT_PERIODS_PER_SEGMENT)
+                .withPeriodCount(StudySchedule.SEGMENT_AFTERNOON,
+                        StudySchedule.OLD_DEFAULT_PERIODS_PER_SEGMENT)
+                .withPeriodCount(StudySchedule.SEGMENT_EVENING,
+                        StudySchedule.OLD_DEFAULT_PERIODS_PER_SEGMENT)
+                .withPeriodMinutes(legacyMinutes);
+        return oldLayout.isValid() ? oldLayout : defaults;
     }
 
     public static void saveSchedule(Context context, int season, @NonNull StudySchedule schedule) {

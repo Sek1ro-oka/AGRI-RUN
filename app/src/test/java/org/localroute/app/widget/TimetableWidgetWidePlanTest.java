@@ -66,7 +66,7 @@ public class TimetableWidgetWidePlanTest {
         TimetableWidgetWidePlan plan = plan(Arrays.asList(
                 course("已结束", "A101", TODAY, 1, 2),
                 course("正在上", "B202", TODAY, 3, 4),
-                course("下午课", "C303", TODAY, 5, 6)), TODAY, AT_10);
+                course("下午课", "C303", TODAY, 6, 7)), TODAY, AT_10);
 
         assertEquals(3, plan.todayTotal());
         assertEquals(1, plan.todayFinished());

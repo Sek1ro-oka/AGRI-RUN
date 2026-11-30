@@ -17,24 +17,41 @@ public class StudyScheduleTest {
         assertEquals(45, schedule.periodMinutes());
         assertEquals(5, schedule.breakMinutes());
         assertEquals(15, schedule.longBreakMinutes());
+        assertEquals(5, schedule.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals(4, schedule.periodCount(StudySchedule.SEGMENT_AFTERNOON));
+        assertEquals(3, schedule.periodCount(StudySchedule.SEGMENT_EVENING));
         assertEquals("08:00", schedule.startLabel(1));
         assertEquals("08:45", schedule.endLabel(1));
         assertEquals("09:50", schedule.startLabel(3));
         assertEquals("11:25", schedule.endLabel(4));
-        assertEquals("13:30", schedule.startLabel(5));
-        assertEquals("16:55", schedule.endLabel(8));
-        assertEquals("18:30", schedule.startLabel(9));
-        assertEquals("21:45", schedule.endLabel(12));
+        assertEquals("11:30", schedule.startLabel(5));
+        assertEquals("13:30", schedule.startLabel(6));
+        assertEquals("16:10", schedule.startLabel(9));
+        assertEquals("18:30", schedule.startLabel(10));
+        assertEquals("20:55", schedule.endLabel(12));
+    }
+
+    /** 教务常见连堂：第 3-5 节与第 8-9 节，按冬令作息各应在 12:15、16:55 下课。 */
+    @Test
+    public void winterBlockEndsMatchFiveFourThreeLayout() {
+        StudySchedule schedule = StudySchedule.winterDefault();
+        assertEquals("12:15", schedule.endLabel(5));
+        assertEquals("16:55", schedule.endLabel(9));
+        assertEquals("15:20", schedule.startLabel(8));
     }
 
     @Test
     public void summerDefaultMovesAfternoonAndEvening() {
         StudySchedule schedule = StudySchedule.summerDefault();
         assertTrue(schedule.isValid());
+        assertEquals(5, schedule.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals(4, schedule.periodCount(StudySchedule.SEGMENT_AFTERNOON));
+        assertEquals(3, schedule.periodCount(StudySchedule.SEGMENT_EVENING));
         assertEquals("08:00", schedule.startLabel(1));
-        assertEquals("14:00", schedule.startLabel(5));
-        assertEquals("17:25", schedule.endLabel(8));
-        assertEquals("19:00", schedule.startLabel(9));
+        assertEquals("11:30", schedule.startLabel(5));
+        assertEquals("14:00", schedule.startLabel(6));
+        assertEquals("17:25", schedule.endLabel(9));
+        assertEquals("19:00", schedule.startLabel(10));
     }
 
     @Test
@@ -43,12 +60,12 @@ public class StudyScheduleTest {
         assertEquals(5, schedule.breakBeforePeriod(2));
         assertEquals(15, schedule.breakBeforePeriod(3));
         assertEquals(5, schedule.breakBeforePeriod(4));
-        assertEquals(15, schedule.breakBeforePeriod(7));
-        assertEquals(5, schedule.breakBeforePeriod(8));
-        assertEquals(5, schedule.breakBeforePeriod(10));
+        assertEquals(15, schedule.breakBeforePeriod(8));
+        assertEquals(5, schedule.breakBeforePeriod(9));
+        assertEquals(5, schedule.breakBeforePeriod(11));
         assertEquals("10:40", schedule.startLabel(4));
-        assertEquals("16:10", schedule.startLabel(8));
-        assertEquals("19:20", schedule.startLabel(10));
+        assertEquals("15:20", schedule.startLabel(8));
+        assertEquals("19:20", schedule.startLabel(11));
     }
 
     @Test
@@ -66,8 +83,9 @@ public class StudyScheduleTest {
         assertEquals("09:35", schedule.endLabel(2));
         assertEquals("10:05", schedule.startLabel(3));
         assertEquals("10:55", schedule.startLabel(4));
-        assertEquals("15:35", schedule.startLabel(7));
-        assertEquals("18:30", schedule.startLabel(9));
+        assertEquals("14:20", schedule.startLabel(7));
+        assertEquals("15:35", schedule.startLabel(8));
+        assertEquals("18:30", schedule.startLabel(10));
         assertTrue(schedule.isValid());
     }
 
@@ -75,9 +93,9 @@ public class StudyScheduleTest {
     public void changedSegmentStartOnlyAffectsThatSegment() {
         StudySchedule schedule = StudySchedule.winterDefault()
                 .withSegmentStart(StudySchedule.SEGMENT_AFTERNOON, 14 * 60 + 5);
-        assertEquals("14:05", schedule.startLabel(5));
+        assertEquals("14:05", schedule.startLabel(6));
         assertEquals("08:00", schedule.startLabel(1));
-        assertEquals("18:30", schedule.startLabel(9));
+        assertEquals("18:30", schedule.startLabel(10));
         assertTrue(schedule.isValid());
     }
 
@@ -131,9 +149,89 @@ public class StudyScheduleTest {
         assertEquals(45, decoded.periodMinutes());
         assertEquals(5, decoded.breakMinutes());
         assertEquals(15, decoded.longBreakMinutes());
+        assertEquals(5, decoded.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_AFTERNOON));
+        assertEquals(3, decoded.periodCount(StudySchedule.SEGMENT_EVENING));
+    }
+
+    /** 从未改过的旧默认（各段 4 节）自动升级为 5/4/3；只动整份仍是旧默认的配置。 */
+    @Test
+    public void oldDefaultWinterScheduleMigratesToFiveFourThree() {
+        String oldDefault = "{\"morning\":480,\"afternoon\":810,\"evening\":1110,"
+                + "\"period\":45,\"break\":5,\"breakLong\":15,\"morningCount\":4,"
+                + "\"afternoonCount\":4,\"eveningCount\":4}";
+        StudySchedule decoded = StudySchedule.decode(oldDefault, StudySchedule.SEASON_WINTER);
+        assertNotNull(decoded);
+        assertEquals(5, decoded.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_AFTERNOON));
+        assertEquals(3, decoded.periodCount(StudySchedule.SEGMENT_EVENING));
+        assertEquals("11:30", decoded.startLabel(5));
+        assertEquals("12:15", decoded.endLabel(5));
+        assertEquals("16:55", decoded.endLabel(9));
+    }
+
+    @Test
+    public void oldDefaultSummerScheduleMigratesToFiveFourThree() {
+        String oldDefault = "{\"morning\":480,\"afternoon\":840,\"evening\":1140,"
+                + "\"period\":45,\"break\":5,\"breakLong\":15,\"morningCount\":4,"
+                + "\"afternoonCount\":4,\"eveningCount\":4}";
+        StudySchedule decoded = StudySchedule.decode(oldDefault, StudySchedule.SEASON_SUMMER);
+        assertNotNull(decoded);
+        assertEquals(5, decoded.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals("14:00", decoded.startLabel(6));
+        assertEquals("17:25", decoded.endLabel(9));
+        assertEquals("19:00", decoded.startLabel(10));
+    }
+
+    @Test
+    public void customizedFourPeriodScheduleIsNotMigrated() {
+        String customized = "{\"morning\":490,\"afternoon\":810,\"evening\":1110,"
+                + "\"period\":45,\"break\":5,\"breakLong\":15,\"morningCount\":4,"
+                + "\"afternoonCount\":4,\"eveningCount\":4}";
+        StudySchedule decoded = StudySchedule.decode(customized, StudySchedule.SEASON_WINTER);
+        assertNotNull(decoded);
+        assertEquals(490, decoded.morningStart());
         assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_MORNING));
         assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_AFTERNOON));
         assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_EVENING));
+    }
+
+    /** 新版里用户主动把作息改回各段 4 节时，带布局标记的配置不再被迁移。 */
+    @Test
+    public void fourPeriodsChosenAfterUpgradeAreKept() {
+        String chosen = "{\"layout\":2,\"morning\":480,\"afternoon\":810,\"evening\":1110,"
+                + "\"period\":45,\"break\":5,\"breakLong\":15,\"morningCount\":4,"
+                + "\"afternoonCount\":4,\"eveningCount\":4}";
+        StudySchedule decoded = StudySchedule.decode(chosen, StudySchedule.SEASON_WINTER);
+        assertNotNull(decoded);
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_AFTERNOON));
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_EVENING));
+    }
+
+    /** 更老的配置没有 breakLong：整份仍是默认时也要完成迁移。 */
+    @Test
+    public void legacyDefaultWithoutLongBreakMigratesToFiveFourThree() {
+        String legacy = "{\"morning\":480,\"afternoon\":810,\"evening\":1110,"
+                + "\"period\":45,\"break\":5,\"morningCount\":4,"
+                + "\"afternoonCount\":4,\"eveningCount\":4}";
+        StudySchedule decoded = StudySchedule.decode(legacy, StudySchedule.SEASON_WINTER);
+        assertNotNull(decoded);
+        assertEquals(5, decoded.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_AFTERNOON));
+        assertEquals(3, decoded.periodCount(StudySchedule.SEGMENT_EVENING));
+    }
+
+    @Test
+    public void customizedBreaksAreNotMigrated() {
+        String customized = "{\"morning\":480,\"afternoon\":810,\"evening\":1110,"
+                + "\"period\":45,\"break\":10,\"breakLong\":20,\"morningCount\":4,"
+                + "\"afternoonCount\":4,\"eveningCount\":4}";
+        StudySchedule decoded = StudySchedule.decode(customized, StudySchedule.SEASON_WINTER);
+        assertNotNull(decoded);
+        assertEquals(10, decoded.breakMinutes());
+        assertEquals(20, decoded.longBreakMinutes());
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_MORNING));
     }
 
     @Test
@@ -189,14 +287,12 @@ public class StudyScheduleTest {
     }
 
     @Test
-    public void morningFivePeriodsShiftAfternoonAndEveningNumbering() {
-        StudySchedule schedule = StudySchedule.winterDefault()
-                .withPeriodCount(StudySchedule.SEGMENT_MORNING, 5);
+    public void defaultNumberingPutsFifthPeriodBeforeLunch() {
+        StudySchedule schedule = StudySchedule.winterDefault();
         assertTrue(schedule.isValid());
-        assertEquals(5, schedule.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals(12, schedule.totalPeriods());
         assertEquals(6, schedule.firstPeriod(StudySchedule.SEGMENT_AFTERNOON));
         assertEquals(10, schedule.firstPeriod(StudySchedule.SEGMENT_EVENING));
-        assertEquals(13, schedule.totalPeriods());
         assertEquals("11:30", schedule.startLabel(5));
         assertEquals("12:15", schedule.endLabel(5));
         assertEquals("13:30", schedule.startLabel(6));
@@ -206,14 +302,13 @@ public class StudyScheduleTest {
     @Test
     public void customCountsKeepTimeCalculationConsistent() {
         StudySchedule schedule = StudySchedule.winterDefault()
-                .withPeriodCount(StudySchedule.SEGMENT_MORNING, 5)
-                .withPeriodCount(StudySchedule.SEGMENT_EVENING, 3);
+                .withPeriodCount(StudySchedule.SEGMENT_MORNING, 6);
         assertTrue(schedule.isValid());
-        assertEquals(12, schedule.totalPeriods());
-        assertEquals(9, schedule.lastPeriod(StudySchedule.SEGMENT_AFTERNOON));
-        assertEquals(10, schedule.firstPeriod(StudySchedule.SEGMENT_EVENING));
-        assertEquals("18:30", schedule.startLabel(10));
-        assertEquals("20:55", schedule.endLabel(12));
+        assertEquals(13, schedule.totalPeriods());
+        assertEquals(10, schedule.lastPeriod(StudySchedule.SEGMENT_AFTERNOON));
+        assertEquals(11, schedule.firstPeriod(StudySchedule.SEGMENT_EVENING));
+        assertEquals("18:30", schedule.startLabel(11));
+        assertEquals("20:55", schedule.endLabel(13));
     }
 
     @Test
@@ -233,12 +328,19 @@ public class StudyScheduleTest {
         assertFalse(schedule.isValid());
     }
 
+    /** 5 月 1 日至 10 月 7 日夏令，10 月 7 日 24:00（10 月 8 日 00:00）起冬令。 */
     @Test
-    public void seasonForMonthUsesSummerMayToOctober() {
-        assertEquals(StudySchedule.SEASON_SUMMER, StudySchedule.seasonForMonth(5));
-        assertEquals(StudySchedule.SEASON_SUMMER, StudySchedule.seasonForMonth(10));
-        assertEquals(StudySchedule.SEASON_WINTER, StudySchedule.seasonForMonth(11));
-        assertEquals(StudySchedule.SEASON_WINTER, StudySchedule.seasonForMonth(4));
+    public void seasonSplitsAtOctoberSeventhMidnight() {
+        assertEquals(StudySchedule.SEASON_SUMMER,
+                StudySchedule.seasonForDate(java.time.LocalDate.of(2026, 5, 1)));
+        assertEquals(StudySchedule.SEASON_SUMMER,
+                StudySchedule.seasonForDate(java.time.LocalDate.of(2026, 10, 7)));
+        assertEquals(StudySchedule.SEASON_WINTER,
+                StudySchedule.seasonForDate(java.time.LocalDate.of(2026, 10, 8)));
+        assertEquals(StudySchedule.SEASON_WINTER,
+                StudySchedule.seasonForDate(java.time.LocalDate.of(2027, 4, 30)));
+        assertEquals(StudySchedule.SEASON_SUMMER,
+                StudySchedule.seasonForDate(java.time.LocalDate.of(2027, 5, 1)));
     }
 
     @Test
@@ -255,28 +357,22 @@ public class StudyScheduleTest {
         assertEquals("08:05", StudySchedule.formatMinutes(8 * 60 + 5));
     }
 
-    /** 换季日：5 月 1 日进夏令时、11 月 1 日回冬令时，手动钉住后就不该再说「某天会变」。 */
+    /** 换季日：5 月 1 日进夏令时、10 月 8 日回冬令时，手动钉住后就不该再说「某天会变」。 */
     @Test
-    public void seasonChangesLandOnTheFirstOfTheSwitchMonth() {
+    public void seasonChangesLandOnMayFirstAndOctoberEighth() {
         assertEquals(java.time.LocalDate.of(2026, 5, 1),
                 StudySchedule.nextSeasonChange(java.time.LocalDate.of(2026, 3, 9), false));
-        assertEquals(java.time.LocalDate.of(2026, 11, 1),
+        assertEquals(java.time.LocalDate.of(2026, 10, 8),
                 StudySchedule.nextSeasonChange(java.time.LocalDate.of(2026, 6, 1), false));
-        assertEquals(java.time.LocalDate.of(2026, 11, 1),
-                StudySchedule.nextSeasonChange(java.time.LocalDate.of(2026, 10, 31), false));
+        assertEquals(java.time.LocalDate.of(2026, 10, 8),
+                StudySchedule.nextSeasonChange(java.time.LocalDate.of(2026, 10, 7), false));
+        assertEquals(java.time.LocalDate.of(2027, 5, 1),
+                StudySchedule.nextSeasonChange(java.time.LocalDate.of(2026, 10, 8), false));
         assertEquals(java.time.LocalDate.of(2027, 5, 1),
                 StudySchedule.nextSeasonChange(java.time.LocalDate.of(2026, 12, 25), false));
         // 换季日本身已经换了，下一个就是再翻回去那天。
-        assertEquals(java.time.LocalDate.of(2026, 11, 1),
+        assertEquals(java.time.LocalDate.of(2026, 10, 8),
                 StudySchedule.nextSeasonChange(java.time.LocalDate.of(2026, 5, 1), false));
         assertNull(StudySchedule.nextSeasonChange(java.time.LocalDate.of(2026, 3, 9), true));
-    }
-
-    @Test
-    public void seasonForMonthStillSplitsTheYearInTwo() {
-        assertEquals(StudySchedule.SEASON_SUMMER, StudySchedule.seasonForMonth(5));
-        assertEquals(StudySchedule.SEASON_SUMMER, StudySchedule.seasonForMonth(10));
-        assertEquals(StudySchedule.SEASON_WINTER, StudySchedule.seasonForMonth(4));
-        assertEquals(StudySchedule.SEASON_WINTER, StudySchedule.seasonForMonth(11));
     }
 }
