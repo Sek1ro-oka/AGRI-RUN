@@ -227,6 +227,28 @@ public final class AmapRouteMapView implements RouteMapHost {
         }
     }
 
+    /** 绘制草稿：平滑跑线只画线，手点航点才画橙色节点。 */
+    @Override
+    public void renderDraft(List<GeoPoint> loopPoints, @Nullable List<GeoPoint> vertices) {
+        renderRoute(loopPoints, true, false);
+        if (map == null || vertices == null) {
+            return;
+        }
+        for (int i = 0; i < vertices.size(); i++) {
+            Marker marker = map.addMarker(new MarkerOptions()
+                    .position(toDisplay(vertices.get(i)))
+                    .anchor(0.5f, 0.5f)
+                    .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_ORANGE)));
+            if (marker == null) {
+                continue;
+            }
+            vertexMarkers.add(marker);
+            if (i == 0) {
+                startMarker = marker;
+            }
+        }
+    }
+
     private void clearRoute() {
         for (Polyline line : routeLines) {
             line.remove();

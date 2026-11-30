@@ -113,12 +113,15 @@ public final class RouteMapController implements RouteMapHost {
     /**
      * 编辑态显示状态缓存（point 列表、是否闭合、最新 runner）。
      *
-     * <p>这三个值必须由本类自己保存：样式重建（切瓦片源）时 MapLibre 会把所有
+     * <p>这些值必须由本类自己保存：样式重建（切瓦片源）时 MapLibre 会把所有
      * source/layer 丢掉，只有从缓存重放才能保证「切源不丢路线」。
      */
     private List<GeoPoint> cachedPoints = new ArrayList<>();
     private boolean cachedClosed;
     private boolean cachedVertices = true;
+    /** 绘制草稿专用：节点与跑线分开（跑线是平滑预览，节点是用户手点的航点）；null 表示节点取自线本身。 */
+    @Nullable
+    private List<GeoPoint> cachedVertexPoints;
     @Nullable
     private GeoPoint cachedRunner;
 
@@ -562,6 +565,17 @@ public final class RouteMapController implements RouteMapHost {
         cachedPoints = new ArrayList<>(points);
         cachedClosed = closed;
         cachedVertices = showVertices;
+        cachedVertexPoints = null;
+        drawRoute();
+    }
+
+    /** 绘制草稿：平滑跑线当线、手点航点当节点，两者不是同一串坐标。 */
+    @Override
+    public void renderDraft(@NonNull List<GeoPoint> loopPoints, @Nullable List<GeoPoint> vertices) {
+        cachedPoints = new ArrayList<>(loopPoints);
+        cachedClosed = true;
+        cachedVertices = true;
+        cachedVertexPoints = vertices == null ? null : new ArrayList<>(vertices);
         drawRoute();
     }
 
@@ -571,6 +585,8 @@ public final class RouteMapController implements RouteMapHost {
             return;
         }
         List<GeoPoint> points = cachedPoints;
+        // 绘制草稿时节点/起点取自手点航点，其余情况仍取自线本身。
+        List<GeoPoint> vertexSource = cachedVertexPoints != null ? cachedVertexPoints : points;
         List<Point> ring = new ArrayList<>(points.size() + 1);
         List<Feature> lineFeatures = new ArrayList<>();
         if (points.size() >= 2) {
@@ -592,16 +608,16 @@ public final class RouteMapController implements RouteMapHost {
 
         List<Feature> vertexFeatures = new ArrayList<>();
         if (cachedVertices) {
-            for (int i = 1; i < points.size(); i++) {
+            for (int i = 1; i < vertexSource.size(); i++) {
                 // 起点单独用 SOURCE_START 画，节点层从第 2 个点开始，避免两层叠色。
-                vertexFeatures.add(Feature.fromGeometry(toDisplayPoint(points.get(i))));
+                vertexFeatures.add(Feature.fromGeometry(toDisplayPoint(vertexSource.get(i))));
             }
         }
         setGeoJson(SOURCE_VERTICES, FeatureCollection.fromFeatures(vertexFeatures));
 
         List<Feature> startFeatures = new ArrayList<>();
-        if (!points.isEmpty()) {
-            startFeatures.add(Feature.fromGeometry(toDisplayPoint(points.get(0))));
+        if (!vertexSource.isEmpty()) {
+            startFeatures.add(Feature.fromGeometry(toDisplayPoint(vertexSource.get(0))));
         }
         setGeoJson(SOURCE_START, FeatureCollection.fromFeatures(startFeatures));
     }

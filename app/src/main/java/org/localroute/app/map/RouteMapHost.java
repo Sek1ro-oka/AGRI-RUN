@@ -53,6 +53,16 @@ public interface RouteMapHost {
         renderRoute(points, closed);
     }
 
+    /**
+     * 画绘制中的草稿：跑线用平滑后的预览，节点用用户真正点下的航点。
+     *
+     * <p>{@link #renderRoute} 的节点取自线本身，而草稿需要「线是平滑跑线、点是手点航点」
+     * 两种粒度并存，所以单独开一个入口。默认退化成只画线，未接入的实现不会因此少东西。
+     */
+    default void renderDraft(List<GeoPoint> loopPoints, @Nullable List<GeoPoint> vertices) {
+        renderRoute(loopPoints, true, false);
+    }
+
     void fitRoute(List<GeoPoint> points);
 
     /** 把镜头移到某个点并放大（定位到当前位置、外部跳转都用它）。 */

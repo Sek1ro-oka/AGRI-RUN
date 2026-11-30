@@ -58,6 +58,16 @@
         android:textColor="@color/campus_mint_dark"
         android:textSize="@dimen/text_body" />
     <com.google.android.material.button.MaterialButton
+        android:id="@+id/buttonImportGpx"
+        style="@style/Widget.Unloop.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/touch_min"
+        android:insetTop="0dp"
+        android:insetBottom="0dp"
+        android:text="@string/campus_routes_import"
+        android:textColor="@color/campus_mint_dark"
+        android:textSize="@dimen/text_body" />
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/buttonCloseRoutes"
         style="@style/Widget.Unloop.TextButton"
         android:layout_width="match_parent"

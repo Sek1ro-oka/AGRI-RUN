@@ -18,12 +18,14 @@ import java.util.Set;
  */
 public final class CampusRouteCodec {
 
-    public static final int SCHEMA_VERSION = 2;
+    /** 版本 3 起带 {@code track} 标记：导入的轨迹不能按绘制路线重新修正/平滑。 */
+    public static final int SCHEMA_VERSION = 3;
     private static final String KEY_VERSION = "version";
     private static final String KEY_ROUTES = "routes";
     private static final String KEY_ID = "id";
     private static final String KEY_NAME = "name";
     private static final String KEY_PRESET = "preset";
+    private static final String KEY_TRACK = "track";
     private static final String KEY_WAYPOINTS = "waypoints";
     private static final String KEY_X = "x";
     private static final String KEY_Y = "y";
@@ -47,6 +49,7 @@ public final class CampusRouteCodec {
                     entry.put(KEY_ID, route.id());
                     entry.put(KEY_NAME, route.name());
                     entry.put(KEY_PRESET, route.isPreset());
+                    entry.put(KEY_TRACK, route.isTrack());
                     JSONArray waypoints = new JSONArray();
                     for (CampusPoint point : route.waypointsForSave()) {
                         JSONObject item = new JSONObject();
@@ -97,6 +100,59 @@ public final class CampusRouteCodec {
         return result;
     }
 
+    /**
+     * 单独编码一串设计点：绘制中的草稿要原样存进实例状态，不能经过路线建模
+     * （那会做自动修正与平滑，转一次屏幕就少几个节点）。
+     */
+    public static String encodePoints(List<CampusPoint> points) {
+        JSONArray array = new JSONArray();
+        if (points != null) {
+            for (CampusPoint point : points) {
+                if (point == null) {
+                    continue;
+                }
+                JSONObject item = new JSONObject();
+                try {
+                    item.put(KEY_X, point.x);
+                    item.put(KEY_Y, point.y);
+                } catch (JSONException e) {
+                    throw new IllegalStateException("草稿序列化失败", e);
+                }
+                array.put(item);
+            }
+        }
+        return array.toString();
+    }
+
+    /** 还原 {@link #encodePoints} 的草稿；内容不认识时返回空列表而不是抛异常。 */
+    public static List<CampusPoint> decodePoints(String raw) {
+        List<CampusPoint> points = new ArrayList<>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return points;
+        }
+        JSONArray array;
+        try {
+            array = new JSONArray(raw);
+        } catch (JSONException e) {
+            return points;
+        }
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject item = array.optJSONObject(i);
+            if (item == null || !item.has(KEY_X) || !item.has(KEY_Y)) {
+                continue;
+            }
+            CampusPoint point;
+            try {
+                point = new CampusPoint(item.optDouble(KEY_X, Double.NaN),
+                        item.optDouble(KEY_Y, Double.NaN));
+            } catch (IllegalArgumentException e) {
+                continue;
+            }
+            points.add(point);
+        }
+        return points;
+    }
+
     private static CampusRoute decodeEntry(JSONObject entry) {
         if (entry == null) {
             return null;
@@ -125,10 +181,16 @@ public final class CampusRouteCodec {
             if (points.size() < 3) {
                 return null;
             }
-            // v1 数据没有 preset 字段：按自定义路线重新修正/平滑。
-            CampusRoute route = entry.optBoolean(KEY_PRESET, false)
-                    ? CampusRoute.preset(id, name, points)
-                    : CampusRoute.custom(id, name, points);
+            CampusRoute route;
+            if (entry.optBoolean(KEY_PRESET, false)) {
+                route = CampusRoute.preset(id, name, points);
+            } else if (entry.optBoolean(KEY_TRACK, false)) {
+                // 导入的轨迹原样读回：重新平滑会把每个拐弯削圆，圈长也会跟着变。
+                route = CampusRoute.raw(id, name, points);
+            } else {
+                // v1 数据没有 preset 字段：按自定义路线重新修正/平滑。
+                route = CampusRoute.custom(id, name, points);
+            }
             return route.lapMeters() > 0d ? route : null;
         } catch (JSONException | RuntimeException e) {
             return null;
