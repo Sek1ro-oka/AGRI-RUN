@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat;
 
 import org.localroute.app.R;
 import org.localroute.app.study.StudyTimetableStore;
+import org.localroute.app.study.TimetableColors;
 import org.localroute.app.study.TimetableCourse;
 import org.localroute.app.ui.StudyActivity;
 
@@ -240,7 +241,7 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
         row.setViewVisibility(R.id.widgetWideRowPlace,
                 place.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
         int dotColor = ContextCompat.getColor(context,
-                DOT_COLORS[Math.floorMod(slot.course().id().hashCode(), DOT_COLORS.length)]);
+                DOT_COLORS[TimetableColors.indexFor(slot.course(), DOT_COLORS.length)]);
         row.setTextColor(R.id.widgetWideRowDot, dotColor);
         int strong = ContextCompat.getColor(context,
                 slot.live() ? R.color.campus_mint_dark : R.color.campus_ink);

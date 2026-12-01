@@ -52,7 +52,8 @@
     <color name="study_block_rose_fill">#FBE8EE</color>
     <color name="study_block_rose_text">#B03A60</color>
     <color name="study_weekend_bg">@color/fm_background</color>
-    <color name="study_today_bg">@color/fm_surface_alt</color>
+    <!-- 今日列用中性底 + 品牌描边（描边画在课程卡之后），不再与薄荷色课程卡同色。 -->
+    <color name="study_today_bg">#EDF0F4</color>
     <color name="study_state_pending_fill">#FDF0E6</color>
     <color name="study_state_expired_fill">#EEF2F0</color>
     <color name="study_state_other_fill">#EAF1FC</color>
