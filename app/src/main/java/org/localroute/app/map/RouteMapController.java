@@ -1,13 +1,7 @@
 package org.localroute.app.map;
 
 import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.PointF;
-import android.graphics.RectF;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -461,8 +455,10 @@ public final class RouteMapController implements RouteMapHost {
         loaded.addSource(new GeoJsonSource(SOURCE_START));
         loaded.addSource(new GeoJsonSource(SOURCE_SELECTED));
         loaded.addSource(new GeoJsonSource(SOURCE_RUNNER));
-        loaded.addImage(PIN_IMAGE, createPinBitmap(0xFFE65100));
-        loaded.addImage(SELECTED_IMAGE, createPinBitmap(0xFF1565C0));
+        loaded.addImage(PIN_IMAGE, RoutePinIcon.create(mapView.getContext(),
+                RoutePinIcon.COLOR_VERTEX));
+        loaded.addImage(SELECTED_IMAGE, RoutePinIcon.create(mapView.getContext(),
+                RoutePinIcon.COLOR_SELECTED));
         loaded.addLayer(new LineLayer(LAYER_LINE, SOURCE_LINE)
                 .withProperties(
                         PropertyFactory.lineColor(0xFF1B5E20),
@@ -500,50 +496,6 @@ public final class RouteMapController implements RouteMapHost {
                         PropertyFactory.circleRadius(9f),
                         PropertyFactory.circleStrokeWidth(3f),
                         PropertyFactory.circleStrokeColor(0xFFFFFFFF)));
-    }
-
-    /** 画一枚地图探针（填色可指定）：圆头、白色描边、白色圆孔，钉尖朝下。 */
-    @NonNull
-    private Bitmap createPinBitmap(int fillColor) {
-        float density = mapView.getContext().getResources().getDisplayMetrics().density;
-        int width = Math.round(28 * density);
-        int height = Math.round(40 * density);
-        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(bitmap);
-        float stroke = 2f * density;
-        float centerX = width / 2f;
-        float radius = width * 0.36f;
-        float centerY = radius + stroke;
-        float tipY = height - stroke;
-
-        Path pin = new Path();
-        pin.moveTo(centerX, tipY);
-        pin.cubicTo(centerX - radius * 0.55f, centerY + radius * 0.85f,
-                centerX - radius, centerY + radius * 0.15f,
-                centerX - radius, centerY);
-        pin.arcTo(new RectF(centerX - radius, centerY - radius,
-                centerX + radius, centerY + radius), 180f, 180f, false);
-        pin.cubicTo(centerX + radius, centerY + radius * 0.15f,
-                centerX + radius * 0.55f, centerY + radius * 0.85f,
-                centerX, tipY);
-        pin.close();
-
-        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        fill.setStyle(Paint.Style.FILL);
-        fill.setColor(fillColor);
-        canvas.drawPath(pin, fill);
-
-        Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
-        border.setStyle(Paint.Style.STROKE);
-        border.setStrokeJoin(Paint.Join.ROUND);
-        border.setStrokeWidth(stroke);
-        border.setColor(Color.WHITE);
-        canvas.drawPath(pin, border);
-
-        Paint hole = new Paint(Paint.ANTI_ALIAS_FLAG);
-        hole.setColor(Color.WHITE);
-        canvas.drawCircle(centerX, centerY, radius * 0.32f, hole);
-        return bitmap;
     }
 
     /**
@@ -770,6 +722,27 @@ public final class RouteMapController implements RouteMapHost {
             return null;
         }
         return fromDisplay(latLng.getLatitude(), latLng.getLongitude());
+    }
+
+    /**
+     * 把地图内容按屏幕像素平移（正数向右/向下），用于把被工具条遮住的选中节点移回可见区。
+     * 通过「当前相机中心在屏幕上的位置」反算新中心，避免直接依赖各引擎的 scrollBy 方向约定。
+     */
+    @Override
+    public void panContentByPixels(float dx, float dy) {
+        if (map == null || (dx == 0f && dy == 0f)) {
+            return;
+        }
+        LatLng target = map.getCameraPosition().target;
+        if (target == null) {
+            return;
+        }
+        PointF center = map.getProjection().toScreenLocation(target);
+        LatLng shifted = map.getProjection().fromScreenLocation(
+                new PointF(center.x - dx, center.y - dy));
+        if (shifted != null) {
+            map.moveCamera(CameraUpdateFactory.newLatLng(shifted));
+        }
     }
 
     /** 该点是否落在当前可见范围内；地图没就绪时按「不可见」处理，让调用方重新取景。 */

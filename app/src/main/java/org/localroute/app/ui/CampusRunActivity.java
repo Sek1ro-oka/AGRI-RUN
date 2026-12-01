@@ -63,6 +63,7 @@ import org.localroute.app.campus.CampusPoint;
 import org.localroute.app.campus.CampusPresets;
 import org.localroute.app.campus.CampusRoute;
 import org.localroute.app.campus.CampusRouteCodec;
+import org.localroute.app.campus.PinRevealPlan;
 import org.localroute.app.campus.PresetConflicts;
 import org.localroute.app.campus.PresetUnlock;
 import org.localroute.app.campus.RouteDraftEditor;
@@ -74,6 +75,7 @@ import org.localroute.app.map.AmapRouteMapView;
 import org.localroute.app.map.MapBackendPolicy;
 import org.localroute.app.map.RouteMapController;
 import org.localroute.app.map.RouteMapHost;
+import org.localroute.app.map.RoutePinIcon;
 import org.localroute.app.overlay.OverlayHost;
 import org.localroute.app.overlay.OverlayPanel;
 import org.localroute.app.run.RunRequest;
@@ -156,8 +158,8 @@ public final class CampusRunActivity extends AppCompatActivity {
     private static final int OP_INSERT = 1;
     private static final float NUDGE_STEP_DP = 16f;
     /** 图钉锚在底部：钉身宽 28dp（半宽 14dp）、钉尖向上 40dp；命中再加余量。 */
-    private static final float PIN_HALF_WIDTH_DP = 14f;
-    private static final float PIN_HEIGHT_DP = 40f;
+    private static final float PIN_HALF_WIDTH_DP = RoutePinIcon.WIDTH_DP / 2f;
+    private static final float PIN_HEIGHT_DP = RoutePinIcon.HEIGHT_DP;
     private static final float PIN_HIT_MARGIN_DP = 8f;
     private static final double CUSTOM_MIN_METERS = 120d;
     private static final double CUSTOM_MAX_METERS = 800d;
@@ -1031,6 +1033,35 @@ public final class CampusRunActivity extends AppCompatActivity {
         if (draftEditor.select(index)) {
             pendingNodeOp = OP_NONE;
             refreshDrawState();
+            // 选中后节点操作行会展开工具条，可能正好盖住这枚图钉；等布局稳定后把它移回可见区。
+            binding.drawBar.post(this::revealSelectedNode);
+        }
+    }
+
+    /** 选中节点的图钉被顶部工具条或地图底边盖住时，平移地图把整枚图钉带回可见区。 */
+    private void revealSelectedNode() {
+        if (binding == null || mapHost == null) {
+            return;
+        }
+        int index = draftEditor.selectedIndex();
+        if (index < 0 || binding.drawBar.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        GeoPoint point = CampusGeo.toGeo(
+                draftEditor.points().get(index), CampusRoute.CUSTOM_METERS_PER_UNIT);
+        PointF tip = mapHost.project(point);
+        if (tip == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        float[] pan = PinRevealPlan.panToReveal(
+                tip.x, tip.y,
+                RoutePinIcon.WIDTH_DP * density, RoutePinIcon.HEIGHT_DP * density,
+                binding.drawBar.getLeft(), binding.drawBar.getTop(),
+                binding.drawBar.getRight(), binding.drawBar.getBottom(),
+                binding.mapContainer.getHeight(), PIN_HIT_MARGIN_DP * density);
+        if (pan != null) {
+            mapHost.panContentByPixels(pan[0], pan[1]);
         }
     }
 

@@ -79,6 +79,13 @@ public interface RouteMapHost {
         return null;
     }
 
+    /**
+     * 把地图内容按屏幕像素平移（正数向右/向下）。绘制态选中节点被工具条或屏幕边缘
+     * 遮住时，界面用它把节点带回可见区；默认不处理，兼容旧实现。
+     */
+    default void panContentByPixels(float dx, float dy) {
+    }
+
     void fitRoute(List<GeoPoint> points);
 
     /** 把镜头移到某个点并放大（定位到当前位置、外部跳转都用它）。 */

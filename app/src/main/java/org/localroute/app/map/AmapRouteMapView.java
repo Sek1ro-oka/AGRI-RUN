@@ -14,6 +14,7 @@ import com.amap.api.maps.AMap;
 import com.amap.api.maps.CameraUpdateFactory;
 import com.amap.api.maps.MapView;
 import com.amap.api.maps.MapsInitializer;
+import com.amap.api.maps.model.BitmapDescriptor;
 import com.amap.api.maps.model.BitmapDescriptorFactory;
 import com.amap.api.maps.model.LatLng;
 import com.amap.api.maps.model.LatLngBounds;
@@ -49,6 +50,9 @@ public final class AmapRouteMapView implements RouteMapHost {
     private final Context context;
     private final RouteMapController.OnMapClickListener clickListener;
     private final float density;
+    /** 与 MapLibre 共用的 28×40dp 底部锚点图钉，命中检测按同一套尺寸计算。 */
+    private final BitmapDescriptor vertexPin;
+    private final BitmapDescriptor selectedPin;
     private final List<Polyline> routeLines = new ArrayList<>();
     private final List<Marker> vertexMarkers = new ArrayList<>();
 
@@ -75,6 +79,10 @@ public final class AmapRouteMapView implements RouteMapHost {
         this.clickListener = listener;
         this.density = context.getResources().getDisplayMetrics().density;
         this.baseLayer = MapBaseLayerStore.load(this.context);
+        this.vertexPin = BitmapDescriptorFactory.fromBitmap(
+                RoutePinIcon.create(this.context, RoutePinIcon.COLOR_VERTEX));
+        this.selectedPin = BitmapDescriptorFactory.fromBitmap(
+                RoutePinIcon.create(this.context, RoutePinIcon.COLOR_SELECTED));
         // 10.x 起有隐私合规开关，不调用会只画底色、不加载瓦片。
         try {
             MapsInitializer.updatePrivacyShow(context, true, true);
@@ -214,17 +222,16 @@ public final class AmapRouteMapView implements RouteMapHost {
         if (polyline != null) {
             routeLines.add(polyline);
         }
-        // 绘制/编辑阶段每个航点都用与起点相同的橙色图标；完成后只留起点。
+        // 与 MapLibre 一致：28×40dp 探针，钉尖对准坐标（anchor 底部），选中节点用蓝色。
         for (int i = 0; i < points.size(); i++) {
             if (i > 0 && !showVertices) {
                 break;
             }
-            float hue = (i == selectedIndex)
-                    ? BitmapDescriptorFactory.HUE_AZURE : BitmapDescriptorFactory.HUE_ORANGE;
+            BitmapDescriptor icon = i == selectedIndex ? selectedPin : vertexPin;
             Marker marker = map.addMarker(new MarkerOptions()
                     .position(toDisplay(points.get(i)))
-                    .anchor(0.5f, 0.5f)
-                    .icon(BitmapDescriptorFactory.defaultMarker(hue)));
+                    .anchor(0.5f, 1f)
+                    .icon(icon));
             if (marker == null) {
                 continue;
             }
@@ -357,6 +364,27 @@ public final class AmapRouteMapView implements RouteMapHost {
             return null;
         }
         return ChinaShift.gcj02ToWgs84(latLng.latitude, latLng.longitude);
+    }
+
+    /**
+     * 把地图内容按屏幕像素平移（正数向右/向下），用于把被工具条遮住的选中节点移回可见区。
+     * 通过「当前相机中心在屏幕上的位置」反算新中心，与 MapLibre 实现同一算法。
+     */
+    @Override
+    public void panContentByPixels(float dx, float dy) {
+        if (map == null || (dx == 0f && dy == 0f)) {
+            return;
+        }
+        LatLng target = map.getCameraPosition().target;
+        if (target == null) {
+            return;
+        }
+        android.graphics.Point center = map.getProjection().toScreenLocation(target);
+        LatLng shifted = map.getProjection().fromScreenLocation(
+                new android.graphics.Point(Math.round(center.x - dx), Math.round(center.y - dy)));
+        if (shifted != null) {
+            map.moveCamera(CameraUpdateFactory.newLatLng(shifted));
+        }
     }
 
     @Override
