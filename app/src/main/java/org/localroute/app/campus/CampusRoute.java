@@ -1,5 +1,8 @@
 package org.localroute.app.campus;
 
+import androidx.annotation.Nullable;
+
+import org.localroute.core.GeoMath;
 import org.localroute.core.GeoPoint;
 
 import java.util.ArrayList;
@@ -19,6 +22,11 @@ public final class CampusRoute {
     /** 自定义路线的显示比例：地图上 1 个设计单位 = 0.9 米。 */
     public static final double CUSTOM_METERS_PER_UNIT = 0.9d;
 
+    /** 导入轨迹的抽稀容差（设计单位，约 1.8 米）：GPS 的抖动不该变成一个个拐角。 */
+    static final double TRACK_SIMPLIFY_UNITS = 2d;
+    /** 导入轨迹最多保留的节点数：再多地图画不动，跑圈也用不上。 */
+    static final int TRACK_MAX_POINTS = 400;
+
     private final String id;
     private final String name;
     private final List<CampusPoint> points;
@@ -26,10 +34,11 @@ public final class CampusRoute {
     private final double metersPerUnit;
     private final double lapMeters;
     private final boolean preset;
+    private final boolean track;
 
     private CampusRoute(String id, String name, List<CampusPoint> points,
                         List<CampusPoint> rawWaypoints, double metersPerUnit,
-                        double lapMeters, boolean preset) {
+                        double lapMeters, boolean preset, boolean track) {
         this.id = id;
         this.name = name;
         this.points = Collections.unmodifiableList(new ArrayList<>(points));
@@ -37,6 +46,7 @@ public final class CampusRoute {
         this.metersPerUnit = metersPerUnit;
         this.lapMeters = lapMeters;
         this.preset = preset;
+        this.track = track;
     }
 
     /**
@@ -48,7 +58,44 @@ public final class CampusRoute {
         List<CampusPoint> corrected = CampusGeo.autoCorrectClosed(waypoints);
         List<CampusPoint> loop = CampusGeo.smoothClosed(corrected);
         double meters = CampusGeo.perimeterMeters(loop, CUSTOM_METERS_PER_UNIT);
-        return new CampusRoute(id, name, loop, corrected, CUSTOM_METERS_PER_UNIT, meters, false);
+        return new CampusRoute(id, name, loop, corrected, CUSTOM_METERS_PER_UNIT, meters, false, false);
+    }
+
+    /**
+     * 导入的轨迹：保持记录本身，不做手点修正也不平滑——真实轨迹的每个拐弯都是路，
+     * 按手抖标准削掉会把跑道削成直线。只做抽稀和上限收窄。
+     */
+    public static CampusRoute raw(String id, String name, List<CampusPoint> waypoints) {
+        List<CampusPoint> copy = new ArrayList<>(waypoints == null
+                ? Collections.<CampusPoint>emptyList() : waypoints);
+        double meters = CampusGeo.perimeterMeters(copy, CUSTOM_METERS_PER_UNIT);
+        return new CampusRoute(id, name, copy, copy, CUSTOM_METERS_PER_UNIT, meters, false, true);
+    }
+
+    /**
+     * 把外部轨迹（WGS-84 坐标，例如 GPX 导入）建成一条路线。
+     *
+     * @param track 轨迹点；换算成设计坐标后按 {@link #TRACK_SIMPLIFY_UNITS} 抽稀，
+     *              仍太密则等间隔收窄到 {@link #TRACK_MAX_POINTS} 个以内
+     */
+    @Nullable
+    public static CampusRoute fromTrack(String id, String name, List<GeoPoint> track) {
+        List<CampusPoint> design = new ArrayList<>();
+        if (track != null) {
+            for (GeoPoint point : track) {
+                if (point != null) {
+                    design.add(CampusGeo.toDesign(point, CUSTOM_METERS_PER_UNIT));
+                }
+            }
+        }
+        List<CampusPoint> simplified = CampusGeo.decimate(
+                CampusGeo.simplify(design, TRACK_SIMPLIFY_UNITS), TRACK_MAX_POINTS);
+        if (simplified.size() < 3) {
+            // 少于 3 个点的轨迹无法保存：CampusRouteCodec 只接受 >=3 个航点，
+            // 否则导入后看起来成功，重启就会消失。
+            return null;
+        }
+        return raw(id, name, simplified);
     }
 
     /**
@@ -58,7 +105,13 @@ public final class CampusRoute {
     public static CampusRoute preset(String id, String name, List<CampusPoint> points) {
         List<CampusPoint> copy = new ArrayList<>(points);
         double meters = CampusGeo.perimeterMeters(copy, CUSTOM_METERS_PER_UNIT);
-        return new CampusRoute(id, name, copy, copy, CUSTOM_METERS_PER_UNIT, meters, true);
+        return new CampusRoute(id, name, copy, copy, CUSTOM_METERS_PER_UNIT, meters, true, false);
+    }
+
+    /** 换名字，其余一切（点、比例、类型）原样保留；各类型的几何都不会被重新计算。 */
+    public CampusRoute renamed(String newName) {
+        String cleaned = newName == null ? "" : newName.trim();
+        return new CampusRoute(id, cleaned, points, rawWaypoints, metersPerUnit, lapMeters, preset, track);
     }
 
     public String id() {
@@ -78,9 +131,25 @@ public final class CampusRoute {
         return preset;
     }
 
+    /** 是否为导入的轨迹：它保持记录原样，不进绘制编辑器，也不做平滑。 */
+    public boolean isTrack() {
+        return track;
+    }
+
     /** 未叠加路径浮动时的单圈长度（米）。 */
     public double lapMeters() {
         return lapMeters;
+    }
+
+    /** 首尾点相距多少米：跑圈按闭环运行，开放轨迹导入时会补一条直线返回起点。 */
+    public double closureMeters() {
+        int n = points.size();
+        if (n < 2) {
+            return 0d;
+        }
+        return GeoMath.distanceMeters(
+                CampusGeo.toGeo(points.get(0), metersPerUnit),
+                CampusGeo.toGeo(points.get(n - 1), metersPerUnit));
     }
 
     public List<CampusPoint> points() {

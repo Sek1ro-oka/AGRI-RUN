@@ -242,6 +242,30 @@ public final class AmapRouteMapView implements RouteMapHost {
         }
     }
 
+    /** 绘制草稿：平滑跑线只画线，手点航点用与命中检测一致的底部锚点图钉。 */
+    @Override
+    public void renderDraft(List<GeoPoint> loopPoints, @Nullable List<GeoPoint> vertices,
+                            int selectedIndex) {
+        renderRoute(loopPoints, true, false);
+        if (map == null || vertices == null) {
+            return;
+        }
+        for (int i = 0; i < vertices.size(); i++) {
+            BitmapDescriptor icon = i == selectedIndex ? selectedPin : vertexPin;
+            Marker marker = map.addMarker(new MarkerOptions()
+                    .position(toDisplay(vertices.get(i)))
+                    .anchor(0.5f, 1f)
+                    .icon(icon));
+            if (marker == null) {
+                continue;
+            }
+            vertexMarkers.add(marker);
+            if (i == 0) {
+                startMarker = marker;
+            }
+        }
+    }
+
     private void clearRoute() {
         for (Polyline line : routeLines) {
             line.remove();

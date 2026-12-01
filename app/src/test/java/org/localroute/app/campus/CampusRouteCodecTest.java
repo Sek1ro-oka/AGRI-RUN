@@ -124,4 +124,32 @@ public class CampusRouteCodecTest {
         assertEquals(1, decoded.size());
         assertEquals("未命名路线", decoded.get(0).name());
     }
+
+    @Test
+    public void draftPointsRoundTripUntouched() {
+        List<CampusPoint> taps = Arrays.asList(
+                new CampusPoint(120.5, 400.25),
+                new CampusPoint(240, 400),
+                new CampusPoint(240, 400),
+                new CampusPoint(260, 500.75));
+
+        List<CampusPoint> back = CampusRouteCodec.decodePoints(CampusRouteCodec.encodePoints(taps));
+
+        // 草稿恢复必须逐点原样回来：这里掺进修正或平滑，转一次屏就等于替用户重画了一遍。
+        assertEquals(taps.size(), back.size());
+        for (int i = 0; i < taps.size(); i++) {
+            assertEquals(taps.get(i).x, back.get(i).x, 1e-9d);
+            assertEquals(taps.get(i).y, back.get(i).y, 1e-9d);
+        }
+    }
+
+    @Test
+    public void draftPointsTolerateHolesAndBadContent() {
+        List<CampusPoint> mixed = Arrays.asList(new CampusPoint(1, 2), null, new CampusPoint(3, 4));
+        assertEquals(2, CampusRouteCodec.decodePoints(CampusRouteCodec.encodePoints(mixed)).size());
+        assertTrue(CampusRouteCodec.decodePoints(null).isEmpty());
+        assertTrue(CampusRouteCodec.decodePoints("").isEmpty());
+        assertTrue(CampusRouteCodec.decodePoints("不是 JSON").isEmpty());
+        assertTrue(CampusRouteCodec.decodePoints("[{\"x\":1}]").isEmpty());
+    }
 }
