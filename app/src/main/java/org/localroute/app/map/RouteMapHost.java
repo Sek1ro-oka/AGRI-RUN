@@ -1,5 +1,6 @@
 package org.localroute.app.map;
 
+import android.graphics.PointF;
 import android.os.Bundle;
 
 import androidx.annotation.Nullable;
@@ -51,6 +52,38 @@ public interface RouteMapHost {
      */
     default void renderRoute(List<GeoPoint> points, boolean closed, boolean showVertices) {
         renderRoute(points, closed);
+    }
+
+    /**
+     * 绘制路线时可额外指定被选中的节点下标（用于高亮）；-1 表示无选中。默认忽略，兼容旧实现。
+     */
+    default void renderRoute(List<GeoPoint> points, boolean closed, boolean showVertices, int selectedIndex) {
+        renderRoute(points, closed, showVertices);
+    }
+
+    /**
+     * 把 WGS-84 点投影到地图视图的屏幕像素坐标；地图尚未就绪时返回 null。
+     * 用于绘制态的节点命中检测。
+     */
+    @Nullable
+    default PointF project(GeoPoint point) {
+        return null;
+    }
+
+    /**
+     * 把屏幕像素坐标反投影回 WGS-84 点；地图尚未就绪时返回 null。
+     * 与 {@link #project(GeoPoint)} 互为逆运算，供方向键按屏幕距离微调节点。
+     */
+    @Nullable
+    default GeoPoint unproject(PointF screen) {
+        return null;
+    }
+
+    /**
+     * 把地图内容按屏幕像素平移（正数向右/向下）。绘制态选中节点被工具条或屏幕边缘
+     * 遮住时，界面用它把节点带回可见区；默认不处理，兼容旧实现。
+     */
+    default void panContentByPixels(float dx, float dy) {
     }
 
     void fitRoute(List<GeoPoint> points);
