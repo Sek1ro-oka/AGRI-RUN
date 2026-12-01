@@ -60,4 +60,6 @@
 
     <!-- 应用图标背景 -->
     <color name="ic_launcher_background">#FDFEFB</color>
+    <!-- 小组件课程卡：下一节用品牌浅绿，其余用中性浅底。 -->
+    <color name="widget_course_neutral">#F2F4F6</color>
 </resources>

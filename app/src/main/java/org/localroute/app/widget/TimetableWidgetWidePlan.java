@@ -16,10 +16,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 「双日课表」宽版小组件的纯 Java 数据：今天未结束的课 + 下一个有课日。
+ * 课程表 4×2 小组件的纯 Java 数据：今天未结束的课 + 下一个有课日。
  *
- * <p>与 {@link TimetableWidgetPlan} 分开：旧的「今日课表」继续回答「现在在上什么、下一节还有多久」，
- * 本类回答「今天还剩什么、下一个上课日是谁」。今天已结束的课不占行，只给「已上 N 节」；
+ * <p>与 {@link TimetableWidgetPlan} 分开：2×2 回答「当前/下一节卡片」，本类回答
+ * 「今天还剩什么、下一个上课日是谁」。今天已结束的课不占行，只给「已上 N 节」；
  * 右栏跳过无课日、周末和放假日，避免出现空栏。
  *
  * <p>课程仍由 {@link TimetableDay} 统一裁出，作息与调课复用同一套；纯 Java，可在 JVM 逐条断言。
@@ -32,10 +32,10 @@ public final class TimetableWidgetWidePlan {
     public static final int MAX_ROWS = 2;
     /** 日期头、状态行、底部说明与内边距大约占掉的 dp。 */
     private static final int CHROME_DP = 58;
-    /** 一行时间线（起止时间两行 + 课程两行）约占的 dp。 */
+    /** 一张课程卡（时间、课程名、地点三行）约占的 dp。 */
     private static final int ROW_DP = 38;
 
-    /** 时间线上的一节课。 */
+    /** 一节课。 */
     public static final class Slot {
         private final TimetableCourse course;
         private final LocalDate day;
@@ -113,6 +113,7 @@ public final class TimetableWidgetWidePlan {
     private final LocalDate today;
     private final int teachingWeek;
     private final boolean weekKnown;
+    private final boolean semesterDone;
     private final boolean todayClosed;
     private final int todayTotal;
     private final int todayFinished;
@@ -120,13 +121,14 @@ public final class TimetableWidgetWidePlan {
     private final Day nextDay;
 
     private TimetableWidgetWidePlan(boolean notImported, LocalDate today, int teachingWeek,
-                                    boolean weekKnown, boolean todayClosed, int todayTotal,
-                                    int todayFinished, List<Slot> todayUpcoming,
+                                    boolean weekKnown, boolean semesterDone, boolean todayClosed,
+                                    int todayTotal, int todayFinished, List<Slot> todayUpcoming,
                                     @Nullable Day nextDay) {
         this.notImported = notImported;
         this.today = today;
         this.teachingWeek = teachingWeek;
         this.weekKnown = weekKnown;
+        this.semesterDone = semesterDone;
         this.todayClosed = todayClosed;
         this.todayTotal = todayTotal;
         this.todayFinished = todayFinished;
@@ -146,9 +148,12 @@ public final class TimetableWidgetWidePlan {
         boolean weekKnown = semesterStart != null;
         boolean closed = TimetableDay.isClosed(today, adjustments);
         if (courses.isEmpty()) {
-            return new TimetableWidgetWidePlan(true, today, week, weekKnown, closed,
+            return new TimetableWidgetWidePlan(true, today, week, weekKnown, false, closed,
                     0, 0, Collections.emptyList(), null);
         }
+        boolean semesterDone = semesterStart != null
+                && !today.isBefore(SemesterCalendar.mondayOf(semesterStart)
+                .plusWeeks(totalWeeks));
 
         List<Slot> allToday = slotsOn(schedule, courses, semesterStart, totalWeeks, today,
                 adjustments, nowMinutes);
@@ -161,9 +166,9 @@ public final class TimetableWidgetWidePlan {
                 upcoming.add(slot);
             }
         }
-        Day next = nextClassDay(schedule, courses, semesterStart, totalWeeks, today,
-                adjustments);
-        return new TimetableWidgetWidePlan(false, today, week, weekKnown, closed,
+        Day next = semesterDone ? null
+                : nextClassDay(schedule, courses, semesterStart, totalWeeks, today, adjustments);
+        return new TimetableWidgetWidePlan(false, today, week, weekKnown, semesterDone, closed,
                 allToday.size(), finished, upcoming, next);
     }
 
@@ -181,6 +186,11 @@ public final class TimetableWidgetWidePlan {
 
     public boolean weekKnown() {
         return weekKnown;
+    }
+
+    /** 是否已经过了本学期总周数。 */
+    public boolean semesterDone() {
+        return semesterDone;
     }
 
     public boolean todayClosed() {
@@ -216,10 +226,6 @@ public final class TimetableWidgetWidePlan {
                 todayUpcoming.subList(0, Math.min(limit, todayUpcoming.size())));
     }
 
-    public int todayHidden(int limit) {
-        return Math.max(0, todayUpcoming.size() - Math.max(0, limit));
-    }
-
     @NonNull
     public List<Slot> nextRows(@Nullable Day day, int limit) {
         if (day == null || limit <= 0) {
@@ -234,7 +240,7 @@ public final class TimetableWidgetWidePlan {
     }
 
     /**
-     * 组件高度换算成每栏最多几行。4×2 约一行、4×3 约两行；上下限收在 1～2。
+     * 组件高度换算成每栏最多几行。4×2/4×3 约两行，110dp 左右退化为一行；上下限收在 1～2。
      */
     public static int maxRows(int heightDp) {
         int rows = (heightDp - CHROME_DP) / ROW_DP;

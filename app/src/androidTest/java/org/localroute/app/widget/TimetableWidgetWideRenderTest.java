@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.RemoteViews;
+import android.widget.TextView;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -39,7 +40,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 双日课表小组件的真实 RemoteViews 渲染：4×2/4×3、浅色/深色。
+ * 课程表 4×2 组件的真实 RemoteViews 渲染：4×2/4×3、浅色/深色、空态与学期结束。
  *
  * <p>不是启动桌面，而是把 provider 产出的 RemoteViews 真正 inflate、测量、绘制成图；
  * 能抓到 RemoteViews 不支持的属性/布局，也给 PR 留下组件实拍。
@@ -86,14 +87,69 @@ public class TimetableWidgetWideRenderTest {
     public void rendersWideWidgetsAtBothThemesAndSizes() throws Exception {
         renderAndCapture("widget-wide-4x3-light", false, 2, 330, 190);
         renderAndCapture("widget-wide-4x3-dark", true, 2, 330, 190);
-        renderAndCapture("widget-wide-4x2-light", false, 1, 330, 120);
-        renderAndCapture("widget-wide-4x2-dark", true, 1, 330, 120);
+        renderAndCapture("widget-wide-4x2-light", false, 2, 330, 150);
+        renderAndCapture("widget-wide-4x2-dark", true, 2, 330, 150);
+        renderAndCapture("widget-wide-one-row-light", false,
+                TimetableWidgetWidePlan.maxRows(110), 330, 110);
+    }
+
+    @Test
+    public void rendersEmptyState() throws Exception {
+        context.getSharedPreferences(PREFS, 0).edit().clear().commit();
+        renderStateAndCapture("widget-wide-empty-light", false, 330, 150,
+                R.string.widget_timetable_not_imported, false);
+    }
+
+    @Test
+    public void rendersSemesterDoneState() throws Exception {
+        seedSemesterDone();
+        renderStateAndCapture("widget-wide-semester-done-light", false, 330, 150,
+                R.string.widget_timetable_semester_done, true);
+        renderStateAndCapture("widget-wide-semester-done-dark", true, 330, 150,
+                R.string.widget_timetable_semester_done, true);
     }
 
     private void renderAndCapture(String name, boolean dark, int maxRows,
                                   int widthDp, int heightDp) throws Exception {
-        Context renderContext = dark ? darkContext(context) : context;
+        Context renderContext = dark ? darkContext(context) : lightContext(context);
         RemoteViews views = TimetableWidgetWideProvider.buildViews(renderContext, maxRows, 1);
+        View view = inflateAndMeasure(views, renderContext, widthDp, heightDp);
+
+        ViewGroup left = view.findViewById(R.id.widgetWideLeftRows);
+        ViewGroup right = view.findViewById(R.id.widgetWideRightRows);
+        assertNotNull(left);
+        assertNotNull(right);
+        assertTrue("左栏行数超过尺寸上限", left.getChildCount() <= maxRows);
+        assertEquals("右栏行数不符合尺寸", Math.min(maxRows, 2), right.getChildCount());
+        capture(view, name, dark, widthDp, heightDp);
+    }
+
+    private void renderStateAndCapture(String name, boolean dark, int widthDp, int heightDp,
+                                       int expectedTextRes, boolean headerVisible)
+            throws Exception {
+        Context renderContext = dark ? darkContext(context) : lightContext(context);
+        RemoteViews views = TimetableWidgetWideProvider.buildViews(renderContext, 2, 1);
+        View view = inflateAndMeasure(views, renderContext, widthDp, heightDp);
+
+        View header = view.findViewById(R.id.widgetWideHeader);
+        View columns = view.findViewById(R.id.widgetWideColumns);
+        View empty = view.findViewById(R.id.widgetWideEmpty);
+        View finished = view.findViewById(R.id.widgetWideFinished);
+        assertNotNull(header);
+        assertNotNull(columns);
+        assertNotNull(empty);
+        assertNotNull(finished);
+        assertEquals(headerVisible ? View.VISIBLE : View.GONE, header.getVisibility());
+        assertEquals(View.GONE, columns.getVisibility());
+        assertEquals(View.VISIBLE, empty.getVisibility());
+        assertEquals(View.GONE, finished.getVisibility());
+        assertEquals(renderContext.getString(expectedTextRes),
+                ((TextView) empty).getText().toString());
+        capture(view, name, dark, widthDp, heightDp);
+    }
+
+    private View inflateAndMeasure(RemoteViews views, Context renderContext,
+                                   int widthDp, int heightDp) {
         assertNotNull(views);
         FrameLayout parent = new FrameLayout(renderContext);
         View view = views.apply(renderContext, parent);
@@ -103,14 +159,14 @@ public class TimetableWidgetWideRenderTest {
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         view.layout(0, 0, width, height);
+        return view;
+    }
 
-        ViewGroup left = view.findViewById(R.id.widgetWideLeftRows);
-        ViewGroup right = view.findViewById(R.id.widgetWideRightRows);
-        assertNotNull(left);
-        assertNotNull(right);
-        assertTrue("左栏行数超过尺寸上限", left.getChildCount() <= maxRows);
-        assertEquals("右栏行数不符合尺寸", Math.min(maxRows, 2), right.getChildCount());
-
+    private void capture(View view, String name, boolean dark, int widthDp, int heightDp)
+            throws Exception {
+        Context captureContext = view.getContext();
+        int width = Math.round(widthDp * captureContext.getResources().getDisplayMetrics().density);
+        int height = Math.round(heightDp * captureContext.getResources().getDisplayMetrics().density);
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         canvas.drawColor(dark ? Color.rgb(13, 20, 17) : Color.rgb(245, 246, 250));
@@ -126,11 +182,28 @@ public class TimetableWidgetWideRenderTest {
                 + " /sdcard/Download/agri-run-review/" + name + ".png");
     }
 
+    private static Context lightContext(Context base) {
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                | Configuration.UI_MODE_NIGHT_NO;
+        return base.createConfigurationContext(config);
+    }
+
     private static Context darkContext(Context base) {
         Configuration config = new Configuration(base.getResources().getConfiguration());
         config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
                 | Configuration.UI_MODE_NIGHT_YES;
         return base.createConfigurationContext(config);
+    }
+
+    private void seedSemesterDone() {
+        LocalDate today = LocalDate.now();
+        StudyTimetableStore.saveSemesterStart(context,
+                SemesterCalendar.mondayOf(today).minusWeeks(21));
+        StudyTimetableStore.saveTotalWeeks(context, 20);
+        List<TimetableCourse> courses = new ArrayList<>();
+        add(courses, "操作系统A", "A101", today.getDayOfWeek().getValue(), 1, 2);
+        StudyTimetableStore.saveCourses(context, courses);
     }
 
     private void seed() {
