@@ -175,17 +175,27 @@ public class TimetableGridView extends View {
         displayPeriods = Math.min(TimetableCourse.MAX_PERIOD,
                 Math.max(8, Math.max(schedule.totalPeriods(), maxEnd)));
         rebuildBlocks(courses);
+        setContentDescription(buildContentDescription(courses.size(), weekStart, todayWeekday));
+        requestLayout();
+        invalidate();
+    }
+
+    /**
+     * 读屏描述：没有开学日期时也会高亮今天的星期，所以 todayWeekday 有效就报“今天”，
+     * 不依赖 weekStart 是否有日期。
+     */
+    @NonNull
+    static String buildContentDescription(int courseCount, @Nullable LocalDate weekStart,
+                                          int todayWeekday) {
         StringBuilder description = new StringBuilder("周课表");
         if (weekStart != null) {
             description.append('，').append(DATE_FORMAT.format(weekStart)).append(" 起");
         }
-        description.append(String.format(Locale.CHINA, "，共 %d 门课", courses.size()));
-        if (weekStart != null && todayWeekday >= 1 && todayWeekday <= DAYS) {
+        description.append(String.format(Locale.CHINA, "，共 %d 门课", courseCount));
+        if (todayWeekday >= 1 && todayWeekday <= DAYS) {
             description.append("，今天").append(DAY_LABELS[todayWeekday - 1]);
         }
-        setContentDescription(description.toString());
-        requestLayout();
-        invalidate();
+        return description.toString();
     }
 
     private void rebuildBlocks(@NonNull List<TimetableCourse> courses) {

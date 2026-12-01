@@ -36,6 +36,13 @@ public class TimetableColorsTest {
     }
 
     @Test
+    public void ignoresNonBreakingSpaceAtOuterEdges() {
+        assertEquals(TimetableColors.indexFor(course("a", "Operating Systems", "Li"), 5),
+                TimetableColors.indexFor(course("b",
+                        "\u00A0operating systems\u00A0", "\u00A0Li\u00A0"), 5));
+    }
+
+    @Test
     public void indexStaysInsidePalette() {
         for (int i = 0; i < 200; i++) {
             int index = TimetableColors.indexFor(course("id-" + i, "课程" + i, "教师" + i), 5);

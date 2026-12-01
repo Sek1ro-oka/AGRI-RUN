@@ -29,16 +29,20 @@ public final class TimetableColors {
         return Math.floorMod(key.hashCode(), paletteSize);
     }
 
-    /** String.trim() 只管 ASCII 空白，教务里的全角空格（U+3000）会漏掉。 */
+    /** String.trim() 只管 ASCII 空白；全角空格（U+3000）、NBSP（U+00A0）也都不参与取色键。 */
     private static String trimUnicode(String value) {
         int start = 0;
         int end = value.length();
-        while (start < end && Character.isWhitespace(value.charAt(start))) {
+        while (start < end && isTrimmable(value.charAt(start))) {
             start++;
         }
-        while (end > start && Character.isWhitespace(value.charAt(end - 1))) {
+        while (end > start && isTrimmable(value.charAt(end - 1))) {
             end--;
         }
         return value.substring(start, end);
+    }
+
+    private static boolean isTrimmable(char value) {
+        return Character.isWhitespace(value) || Character.isSpaceChar(value);
     }
 }
