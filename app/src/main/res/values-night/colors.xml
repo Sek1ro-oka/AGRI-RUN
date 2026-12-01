@@ -17,4 +17,5 @@
 
     <!-- 跑前准备面板：其余颜色复用 fm_* 角色，夜里自动换 -->
     <color name="readiness_disabled">#FF6A7280</color>
+    <color name="widget_course_neutral">#232A32</color>
 </resources>

@@ -216,6 +216,44 @@ public class TimetableWidgetPlanTest {
     }
 
     @Test
+    public void semesterEndIsReportedExplicitly() {
+        LocalDate longAgo = SEMESTER_START.minusWeeks(21);
+        TimetableWidgetPlan plan = plan(Collections.singletonList(
+                course("老课", "", 1, 1, "1-20")), longAgo, at(9, 0));
+        assertEquals(TimetableWidgetPlan.Status.SEMESTER_DONE, plan.status());
+        assertTrue(plan.semesterDone());
+        assertEquals(0, plan.todayRemaining());
+        assertNull(plan.nextDayDate());
+        assertTrue(plan.nextDaySlots().isEmpty());
+    }
+
+    @Test
+    public void nextDaySlotsExposeTheWholeDay() {
+        int tomorrowWeekday = TODAY.plusDays(1).getDayOfWeek().getValue();
+        List<TimetableCourse> courses = Arrays.asList(
+                TimetableCourse.create("明日早课", "", "A101", tomorrowWeekday, 1, 2, "1-16"),
+                TimetableCourse.create("明日晚课", "", "B202", tomorrowWeekday, 6, 7, "1-16"));
+        TimetableWidgetPlan plan = plan(courses, SEMESTER_START, at(20, 0));
+
+        assertEquals(TimetableWidgetPlan.Status.TODAY_CLEAR, plan.status());
+        assertEquals(TODAY.plusDays(1), plan.nextDayDate());
+        assertEquals(2, plan.nextDaySlots().size());
+        assertEquals("明日早课", plan.nextDaySlots().get(0).course().name());
+        assertEquals("明日晚课", plan.nextDaySlots().get(1).course().name());
+    }
+
+    @Test
+    public void todayRemainingCountsCurrentAndLaterClasses() {
+        List<TimetableCourse> courses = Arrays.asList(
+                course("当前课", "", 3, 3, "1-16"),
+                course("下午课", "", 6, 6, "1-16"));
+        TimetableWidgetPlan during = plan(courses, SEMESTER_START, at(10, 10));
+        assertEquals(2, during.todayRemaining());
+        TimetableWidgetPlan between = plan(courses, SEMESTER_START, at(12, 0));
+        assertEquals(1, between.todayRemaining());
+    }
+
+    @Test
     public void holidayEmptiesTodayAndSaysSo() {
         TimetableWidgetPlan plan = plan(
                 Collections.singletonList(course("高等数学", "教一", 1, 2, "1-20")),

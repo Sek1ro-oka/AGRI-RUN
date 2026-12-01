@@ -86,13 +86,13 @@ public class TimetableWidgetWideRenderTest {
     public void rendersWideWidgetsAtBothThemesAndSizes() throws Exception {
         renderAndCapture("widget-wide-4x3-light", false, 2, 330, 190);
         renderAndCapture("widget-wide-4x3-dark", true, 2, 330, 190);
-        renderAndCapture("widget-wide-4x2-light", false, 1, 330, 120);
-        renderAndCapture("widget-wide-4x2-dark", true, 1, 330, 120);
+        renderAndCapture("widget-wide-4x2-light", false, 2, 330, 150);
+        renderAndCapture("widget-wide-4x2-dark", true, 2, 330, 150);
     }
 
     private void renderAndCapture(String name, boolean dark, int maxRows,
                                   int widthDp, int heightDp) throws Exception {
-        Context renderContext = dark ? darkContext(context) : context;
+        Context renderContext = dark ? darkContext(context) : lightContext(context);
         RemoteViews views = TimetableWidgetWideProvider.buildViews(renderContext, maxRows, 1);
         assertNotNull(views);
         FrameLayout parent = new FrameLayout(renderContext);
@@ -124,6 +124,13 @@ public class TimetableWidgetWideRenderTest {
         shell("mkdir -p /sdcard/Download/agri-run-review");
         shell("cp " + new File(directory, name + ".png").getAbsolutePath()
                 + " /sdcard/Download/agri-run-review/" + name + ".png");
+    }
+
+    private static Context lightContext(Context base) {
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
+                | Configuration.UI_MODE_NIGHT_NO;
+        return base.createConfigurationContext(config);
     }
 
     private static Context darkContext(Context base) {

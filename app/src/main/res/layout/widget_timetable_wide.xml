@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    双日课表小组件：左边今天（只列未结束的课），右边下一个有课日。
-    只能用 RemoteViews 支持的控件；时间线由代码 addView 逐行追加。
+    课程表 4×2：今日剩余课程 + 下一个有课日。
+    课程用浅色卡片区分，下一节用品牌浅绿；不再使用时间线圆点与分割线。
+    只能用 RemoteViews 支持的控件；课程行由代码 addView 追加。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -12,13 +13,64 @@
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
-    android:padding="8dp"
+    android:padding="6dp"
     tools:ignore="SmallSp,NestedWeights,DisableBaselineAlignment">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widgetWideDate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_timetable_preview_date"
+                android:textColor="@color/campus_ink"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widgetWideWeek"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/widget_timetable_preview_meta"
+                android:textColor="@color/campus_muted"
+                android:textSize="7sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/widgetWideRemaining"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/widget_timetable_preview_remaining"
+            android:textColor="@color/campus_mint_dark"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/widgetWideColumns"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:layout_marginTop="3dp"
         android:layout_weight="1"
         android:baselineAligned="false"
         android:orientation="horizontal">
@@ -26,128 +78,70 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="46"
+            android:layout_weight="1"
             android:orientation="vertical">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:baselineAligned="false"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/widgetWideDate"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="false"
-                    android:text="@string/widget_timetable_wide_preview_date"
-                    android:textColor="@color/campus_ink"
-                    android:textSize="26sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="1dp"
-                    android:layout_height="24dp"
-                    android:layout_marginHorizontal="5dp"
-                    android:background="@color/fm_border" />
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/widgetWideWeek"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:includeFontPadding="false"
-                        android:text="@string/widget_timetable_wide_preview_week"
-                        android:textColor="@color/campus_muted"
-                        android:textSize="8sp" />
-
-                    <TextView
-                        android:id="@+id/widgetWideWeekday"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:includeFontPadding="false"
-                        android:text="@string/widget_timetable_wide_preview_weekday"
-                        android:textColor="@color/campus_mint_dark"
-                        android:textSize="10sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-
             <TextView
-                android:id="@+id/widgetWideStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
-                android:ellipsize="end"
                 android:includeFontPadding="false"
-                android:maxLines="2"
-                android:text="@string/widget_timetable_wide_preview_status"
-                android:textColor="@color/campus_mint_dark"
-                android:textSize="8sp" />
+                android:maxLines="1"
+                android:text="@string/widget_timetable_today_title"
+                android:textColor="@color/campus_ink"
+                android:textSize="9sp"
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:id="@+id/widgetWideLeftRows"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
                 android:orientation="vertical" />
 
             <TextView
-                android:id="@+id/widgetWideLeftFoot"
+                android:id="@+id/widgetWideLeftEmpty"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:includeFontPadding="false"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:textColor="@color/campus_muted"
                 android:textSize="7sp"
                 android:visibility="gone" />
         </LinearLayout>
 
-        <TextView
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
-            android:layout_marginHorizontal="7dp"
-            android:background="@color/fm_border" />
-
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="54"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
             android:orientation="vertical">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
                 android:baselineAligned="false"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/widgetWideNextDate"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="@string/widget_timetable_wide_preview_next"
+                    android:text="@string/widget_timetable_next_title"
                     android:textColor="@color/campus_ink"
                     android:textSize="9sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/widgetWideNextCount"
+                    android:id="@+id/widgetWideNextDate"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="3dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:text="@string/widget_timetable_wide_preview_count"
+                    android:text="@string/widget_timetable_wide_preview_next"
                     android:textColor="@color/campus_muted"
                     android:textSize="7sp" />
             </LinearLayout>
@@ -156,19 +150,52 @@
                 android:id="@+id/widgetWideRightRows"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
                 android:orientation="vertical" />
 
             <TextView
-                android:id="@+id/widgetWideRightFoot"
+                android:id="@+id/widgetWideNextNote"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:gravity="center"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:textColor="@color/campus_muted"
                 android:textSize="7sp"
                 android:visibility="gone" />
         </LinearLayout>
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widgetWideFinished"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/widget_timetable_wide_preview_finished"
+            android:textColor="@color/campus_muted"
+            android:textSize="7sp" />
+
+        <TextView
+            android:id="@+id/widgetWideOpen"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="@string/widget_timetable_open_full"
+            android:textColor="@color/campus_mint_dark"
+            android:textSize="7sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <TextView

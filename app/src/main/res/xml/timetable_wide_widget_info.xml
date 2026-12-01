@@ -9,7 +9,7 @@
     android:initialLayout="@layout/widget_timetable_wide"
     android:maxHeight="400dp"
     android:maxWidth="420dp"
-    android:minHeight="110dp"
+    android:minHeight="140dp"
     android:minWidth="250dp"
     android:previewLayout="@layout/widget_timetable_wide"
     android:resizeMode="vertical"
