@@ -10,9 +10,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
 import android.widget.EditText;
@@ -72,11 +69,9 @@ import java.util.List;
 public class AppSettingsActivity extends AppCompatActivity {
 
     private static final String JSON_MIME = "application/json";
-    private static final long PIN_GUIDE_DELAY_MS = 1500;
 
     private ActivityAppSettingsBinding binding;
     private SharedPreferences prefs;
-    private final Handler pinGuideHandler = new Handler(Looper.getMainLooper());
     /** 用户在导出对话框里勾选的段落，等到系统保存面板回来后再用。 */
     private List<String> pendingExportIds = Collections.emptyList();
     /** 导入对话框选中的段落与对应的备份内容，恢复确认后写回。 */
@@ -144,12 +139,6 @@ public class AppSettingsActivity extends AppCompatActivity {
         binding.rowReminders.setOnClickListener(v -> showReminderCenter());
     }
 
-    @Override
-    protected void onDestroy() {
-        pinGuideHandler.removeCallbacksAndMessages(null);
-        super.onDestroy();
-    }
-
     /**
      * 请求桌面直接把课表小组件放上主屏。
      *
@@ -174,7 +163,6 @@ public class AppSettingsActivity extends AppCompatActivity {
 
     private void pinTimetableWidget(@NonNull Class<?> providerClass,
                                     @NonNull String styleLabel) {
-        pinGuideHandler.removeCallbacksAndMessages(null);
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
         boolean miuiHome = isMiuiHomeLauncher();
         if (!manager.isRequestPinAppWidgetSupported()) {
@@ -186,8 +174,6 @@ public class AppSettingsActivity extends AppCompatActivity {
             return;
         }
 
-        TimetableWidgetProvider.resetPinResult();
-        long startedAt = SystemClock.elapsedRealtime();
         PendingIntent successCallback = PendingIntent.getBroadcast(this, 0,
                 new Intent(this, TimetableWidgetProvider.class)
                         .setAction(TimetableWidgetProvider.ACTION_PIN_SUCCESS),
@@ -203,9 +189,8 @@ public class AppSettingsActivity extends AppCompatActivity {
         TimetableWidgetSync.attach(this);
 
         if (!miuiHome) {
-            if (requested) {
-                toast(getString(R.string.widget_pin_requested));
-            } else {
+            // 系统会弹确认框；成功回调负责唯一一条「已添加」提示。
+            if (!requested) {
                 showWidgetPinUnsupported(styleLabel);
             }
             return;
@@ -214,12 +199,8 @@ public class AppSettingsActivity extends AppCompatActivity {
             showWidgetPinGuide(styleLabel, R.string.widget_pin_unavailable_message);
             return;
         }
-        // 小米/红米不弹确认框；成功回调没来再给手动路径，避免每次都被弹窗打断。
-        pinGuideHandler.postDelayed(() -> {
-            if (!TimetableWidgetProvider.pinSucceededAfter(startedAt)) {
-                showWidgetPinGuide(styleLabel, R.string.widget_pin_guide_message);
-            }
-        }, PIN_GUIDE_DELAY_MS);
+        // 小米/红米不弹确认框，请求后立即展示手动路径；成功回调只补成功 Toast。
+        showWidgetPinGuide(styleLabel, R.string.widget_pin_guide_message);
     }
 
     private void showWidgetPinUnsupported(@NonNull String styleLabel) {

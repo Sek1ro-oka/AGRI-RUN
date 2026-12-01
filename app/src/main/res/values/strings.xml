@@ -1023,7 +1023,6 @@
     <string name="widget_timetable_week_ended">已结课</string>
     <string name="app_settings_widget_title">桌面课表小组件</string>
     <string name="app_settings_widget_subtitle">课程表 2×2 或 4×2/4×3，任选一种</string>
-    <string name="widget_pin_requested">已请求添加小组件</string>
     <string name="widget_pin_success">小组件已添加</string>
     <string name="widget_pin_guide_title">添加课表小组件</string>
     <string name="widget_pin_guide_message">已尝试添加「%1$s」。小米/红米桌面通常不弹确认框，可能直接把小组件放到当前或新的一页。\n\n如果桌面没有出现：先左右滑一下看看；仍没有，请长按桌面空白处 → 「添加小部件」 → 选择「%1$s」。若系统提示没有权限，请在应用权限里允许「桌面快捷方式」。</string>
