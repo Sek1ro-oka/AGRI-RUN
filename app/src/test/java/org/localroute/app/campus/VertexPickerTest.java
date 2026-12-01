@@ -48,4 +48,33 @@ public class VertexPickerTest {
         float[] ys = {0f};
         assertEquals(0, VertexPicker.nearest(xs, ys, 10f, 0f, 10f));
     }
+
+    @Test
+    public void nearestPin_hitsPinHeadAboveTip() {
+        // 锚点（钉尖）在 (200,600)，钉头中心约在钉尖上方 26–28dp；旧圆形命中（半径 24）会漏掉。
+        float[] xs = {200f};
+        float[] ys = {600f};
+        assertEquals(0, VertexPicker.nearestPin(xs, ys, 200f, 572f, 22f, 48f, 8f));
+    }
+
+    @Test
+    public void nearestPin_hitsWithinBodyWidth() {
+        float[] xs = {200f};
+        float[] ys = {600f};
+        assertEquals(0, VertexPicker.nearestPin(xs, ys, 221f, 600f, 22f, 48f, 8f));
+    }
+
+    @Test
+    public void nearestPin_outsideReturnsMinusOne() {
+        float[] xs = {200f};
+        float[] ys = {600f};
+        assertEquals(-1, VertexPicker.nearestPin(xs, ys, 200f, 550f, 22f, 48f, 8f));
+        assertEquals(-1, VertexPicker.nearestPin(xs, ys, 240f, 600f, 22f, 48f, 8f));
+    }
+
+    @Test
+    public void nearestPin_emptyOrNullReturnsMinusOne() {
+        assertEquals(-1, VertexPicker.nearestPin(new float[0], new float[0], 0f, 0f, 22f, 48f, 8f));
+        assertEquals(-1, VertexPicker.nearestPin(null, null, 0f, 0f, 22f, 48f, 8f));
+    }
 }

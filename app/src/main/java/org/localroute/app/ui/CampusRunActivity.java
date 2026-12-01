@@ -155,6 +155,10 @@ public final class CampusRunActivity extends AppCompatActivity {
     private static final int OP_NONE = 0;
     private static final int OP_INSERT = 1;
     private static final float NUDGE_STEP_DP = 16f;
+    /** 图钉锚在底部：钉身宽 28dp（半宽 14dp）、钉尖向上 40dp；命中再加余量。 */
+    private static final float PIN_HALF_WIDTH_DP = 14f;
+    private static final float PIN_HEIGHT_DP = 40f;
+    private static final float PIN_HIT_MARGIN_DP = 8f;
     private static final double CUSTOM_MIN_METERS = 120d;
     private static final double CUSTOM_MAX_METERS = 800d;
     private static final long NATURAL_INTERVAL_MS = 2500L;
@@ -812,10 +816,14 @@ public final class CampusRunActivity extends AppCompatActivity {
         binding.buttonEndRun.setOnClickListener(v -> requestStop());
 
         binding.buttonDrawUndo.setOnClickListener(v -> {
-            pendingNodeOp = OP_NONE;
-            if (draftEditor.undo()) {
+            if (pendingNodeOp == OP_INSERT) {
+                // 有待定的「插入」时，第一次点「撤销」只取消插入并刷新横幅，不弹撤销栈。
+                pendingNodeOp = OP_NONE;
                 refreshDrawState();
+                return;
             }
+            draftEditor.undo();
+            refreshDrawState();
         });
         binding.buttonNudgeLeft.setOnClickListener(v -> nudgeSelected(-NUDGE_STEP_DP, 0f));
         binding.buttonNudgeUp.setOnClickListener(v -> nudgeSelected(0f, -NUDGE_STEP_DP));
@@ -828,10 +836,12 @@ public final class CampusRunActivity extends AppCompatActivity {
             }
         });
         binding.buttonDrawInsert.setOnClickListener(v -> {
-            if (draftEditor.selectedIndex() >= 0) {
-                pendingNodeOp = OP_INSERT;
-                updateDrawBanner();
+            if (draftEditor.selectedIndex() < 0) {
+                return;
             }
+            // 再点一次「在此后插入」= 取消待定的插入。
+            pendingNodeOp = (pendingNodeOp == OP_INSERT) ? OP_NONE : OP_INSERT;
+            updateDrawBanner();
         });
         binding.buttonDrawCancel.setOnClickListener(v -> {
             exitDrawMode();
@@ -973,7 +983,13 @@ public final class CampusRunActivity extends AppCompatActivity {
         }
         int hit = hitTestNode(point);
         if (hit >= 0) {
-            selectNode(hit);
+            if (hit == draftEditor.selectedIndex()) {
+                // 再点一次已选中的节点 = 取消选中。
+                draftEditor.clearSelection();
+                refreshDrawState();
+            } else {
+                selectNode(hit);
+            }
             return;
         }
         draftEditor.clearSelection();
@@ -981,7 +997,7 @@ public final class CampusRunActivity extends AppCompatActivity {
         addDraftPoint(CampusGeo.toDesign(point, CampusRoute.CUSTOM_METERS_PER_UNIT));
     }
 
-    /** 命中检测：把航点与点击点都投影到屏幕像素，找半径内的最近节点。 */
+    /** 命中检测：把航点与点击点都投影到屏幕像素，按图钉矩形找命中的最近节点。 */
     private int hitTestNode(GeoPoint point) {
         if (mapHost == null || draftEditor.size() == 0) {
             return -1;
@@ -1002,8 +1018,13 @@ public final class CampusRunActivity extends AppCompatActivity {
             xs[i] = screen.x;
             ys[i] = screen.y;
         }
-        float radius = 24f * getResources().getDisplayMetrics().density;
-        return VertexPicker.nearest(xs, ys, tap.x, tap.y, radius);
+        float density = getResources().getDisplayMetrics().density;
+        // 图钉锚在底部（钉尖对准坐标）、钉身向上；命中按图钉矩形而非以钉尖为圆心的小圆，
+        // 这样点图钉头部也能选中而不是误加点。
+        float halfWidth = (PIN_HALF_WIDTH_DP + PIN_HIT_MARGIN_DP) * density;
+        float heightAbove = (PIN_HEIGHT_DP + PIN_HIT_MARGIN_DP) * density;
+        float marginBelow = PIN_HIT_MARGIN_DP * density;
+        return VertexPicker.nearestPin(xs, ys, tap.x, tap.y, halfWidth, heightAbove, marginBelow);
     }
 
     private void selectNode(int index) {
