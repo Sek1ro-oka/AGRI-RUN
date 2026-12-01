@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.widget.RemoteViews;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -30,10 +31,15 @@ import java.util.List;
  */
 public final class TimetableWidgetProvider extends AppWidgetProvider {
 
-
+    public static final String ACTION_PIN_SUCCESS = "org.localroute.app.widget.PIN_SUCCESS";
 
     @Override
     public void onReceive(@NonNull Context context, @NonNull Intent intent) {
+        if (ACTION_PIN_SUCCESS.equals(intent.getAction())) {
+            // 系统只在组件真正落地时发送成功回调；设置页负责前置引导。
+            Toast.makeText(context, R.string.widget_pin_success, Toast.LENGTH_SHORT).show();
+            return;
+        }
         super.onReceive(context, intent);
         String action = intent.getAction();
         if (Intent.ACTION_DATE_CHANGED.equals(action)

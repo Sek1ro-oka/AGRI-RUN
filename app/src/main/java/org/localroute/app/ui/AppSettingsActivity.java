@@ -1,10 +1,13 @@
 package org.localroute.app.ui;
 
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -139,39 +142,103 @@ public class AppSettingsActivity extends AppCompatActivity {
     /**
      * 请求桌面直接把课表小组件放上主屏。
      *
-     * <p>能不能这样做得由桌面决定：{@code requestPinAppWidget} 在部分启动器上就是不支持，
-     * 那种情况必须给出可操作的手动路径，否则点完毫无反应会被当成 bug。放置本身仍要用户确认，
-     * 应用无法代劳。
+     * <p>能不能这样做得由桌面决定；小米/红米可能不弹确认框，而是直接添加或静默失败。
+     * 因此这里既检查返回值，也用成功回调与手动路径兜底。
      */
     private void showTimetableWidgetChooser() {
-        AppWidgetManager manager = AppWidgetManager.getInstance(this);
-        if (!manager.isRequestPinAppWidgetSupported()) {
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.app_settings_widget_title)
-                    .setMessage(R.string.widget_pin_unsupported)
-                    .setPositiveButton(R.string.backup_confirm, null)
-                    .show();
-            return;
-        }
         String[] styles = {
                 getString(R.string.widget_choose_today),
                 getString(R.string.widget_choose_wide)
         };
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.widget_choose_title)
-                .setItems(styles, (dialog, which) -> pinTimetableWidget(which == 0
-                        ? TimetableWidgetProvider.class : TimetableWidgetWideProvider.class))
+                .setItems(styles, (dialog, which) -> pinTimetableWidget(
+                        which == 0 ? TimetableWidgetProvider.class
+                                : TimetableWidgetWideProvider.class,
+                        getString(which == 0 ? R.string.widget_timetable_label
+                                : R.string.widget_timetable_wide_label)))
                 .setNegativeButton(R.string.campus_cancel, null)
                 .show();
     }
 
-    private void pinTimetableWidget(@NonNull Class<?> providerClass) {
+    private void pinTimetableWidget(@NonNull Class<?> providerClass,
+                                    @NonNull String styleLabel) {
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
-        ComponentName provider = new ComponentName(this, providerClass);
-        manager.requestPinAppWidget(provider, null, null);
+        boolean miuiHome = isMiuiHomeLauncher();
+        if (!manager.isRequestPinAppWidgetSupported()) {
+            if (miuiHome) {
+                showWidgetPinGuide(styleLabel, R.string.widget_pin_unavailable_message);
+            } else {
+                showWidgetPinUnsupported(styleLabel);
+            }
+            return;
+        }
+
+        PendingIntent successCallback = PendingIntent.getBroadcast(this, 0,
+                new Intent(this, TimetableWidgetProvider.class)
+                        .setAction(TimetableWidgetProvider.ACTION_PIN_SUCCESS),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        boolean requested;
+        try {
+            requested = manager.requestPinAppWidget(
+                    new ComponentName(this, providerClass), null, successCallback);
+        } catch (RuntimeException unsupported) {
+            requested = false;
+        }
         // 组件落地后马上挂上数据变更监听，改完课表桌面上就能跟着变。
         TimetableWidgetSync.attach(this);
-        toast(getString(R.string.widget_pin_requested));
+
+        if (!miuiHome) {
+            // 系统会弹确认框；成功回调负责唯一一条「已添加」提示。
+            if (!requested) {
+                showWidgetPinUnsupported(styleLabel);
+            }
+            return;
+        }
+        if (!requested) {
+            showWidgetPinGuide(styleLabel, R.string.widget_pin_unavailable_message);
+            return;
+        }
+        // 小米/红米不弹确认框，请求后立即展示手动路径；成功回调只补成功 Toast。
+        showWidgetPinGuide(styleLabel, R.string.widget_pin_guide_message);
+    }
+
+    private void showWidgetPinUnsupported(@NonNull String styleLabel) {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.app_settings_widget_title)
+                .setMessage(getString(R.string.widget_pin_unsupported, styleLabel))
+                .setPositiveButton(R.string.backup_confirm, null)
+                .show();
+    }
+
+    private void showWidgetPinGuide(@NonNull String styleLabel, int messageRes) {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.widget_pin_guide_title)
+                .setMessage(getString(messageRes, styleLabel))
+                .setPositiveButton(R.string.widget_pin_open_settings,
+                        (dialog, which) -> openAppDetailsSettings())
+                .setNegativeButton(R.string.widget_pin_got_it, null)
+                .show();
+    }
+
+    private void openAppDetailsSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException missing) {
+            toast(getString(R.string.settings_open_failed));
+        }
+    }
+
+    private boolean isMiuiHomeLauncher() {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo resolved = getPackageManager()
+                .resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+        if (resolved == null || resolved.activityInfo == null) {
+            return false;
+        }
+        String packageName = resolved.activityInfo.packageName;
+        return packageName != null && packageName.startsWith("com.miui.home");
     }
 
     /** 导出：先让用户勾选段落，再由系统保存面板决定落到哪个文件。 */
@@ -478,18 +545,13 @@ public class AppSettingsActivity extends AppCompatActivity {
         }
     }
 
-    /** 直达本应用的通知设置；ROM 不认这个入口时退回应用详情页，两级都失败才算没救。 */
+    /** 直达本应用的通知设置；ROM 不认这个入口时退回应用详情页。 */
     private void openNotificationSettings() {
         try {
             startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
         } catch (ActivityNotFoundException missing) {
-            try {
-                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", getPackageName(), null)));
-            } catch (ActivityNotFoundException stillMissing) {
-                toast(getString(R.string.reminder_center_open_failed));
-            }
+            openAppDetailsSettings();
         }
     }
 
