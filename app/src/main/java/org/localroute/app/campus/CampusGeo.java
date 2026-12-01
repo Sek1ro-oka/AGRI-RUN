@@ -167,6 +167,24 @@ public final class CampusGeo {
         return smoothCircular(result);
     }
 
+    /**
+     * 绘制过程中的实时预览几何：走与 {@link CampusRoute#custom} 完全相同的管线
+     * （自动修正 → 向心 Catmull-Rom 平滑），这样屏幕上看到的跑线和点「完成」后
+     * 真正运行的那条是同一条，不会出现点完才变形。
+     *
+     * <p>不足 3 个点时 {@link #smoothClosed} 原样返回，界面仍能看见刚点下的点。
+     */
+    public static List<CampusPoint> previewClosed(List<CampusPoint> waypoints) {
+        return smoothClosed(autoCorrectClosed(waypoints));
+    }
+
+    /**
+     * 预览跑线的圈长（米）：空草稿返回 0，供绘制横幅实时显示。
+     */
+    public static double previewLapMeters(List<CampusPoint> waypoints, double metersPerUnit) {
+        return perimeterMeters(previewClosed(waypoints), metersPerUnit);
+    }
+
     /** 用向心 Catmull-Rom 在 p1→p2 之间采 {@code samples} 个点（不含终点）。 */
     private static void appendCentripetalSegment(CampusPoint p0, CampusPoint p1,
                                                  CampusPoint p2, CampusPoint p3,
@@ -234,6 +252,87 @@ public final class CampusGeo {
         double x = from.x + dx * t;
         double y = from.y + dy * t;
         return Math.hypot(point.x - x, point.y - y);
+    }
+
+    /**
+     * Ramer–Douglas–Peucker 抽稀：在容差（设计单位）内尽量少留点，形状保持不变。
+     *
+     * <p>用于导入的轨迹：GPS 一秒一个点，原样存下既占空间又画不动。用迭代栈而不是递归，
+     * 几千点的轨迹递归最深能到点数层，栈会先撑不住。
+     */
+    public static List<CampusPoint> simplify(List<CampusPoint> points, double toleranceUnits) {
+        int n = points == null ? 0 : points.size();
+        if (n == 0) {
+            return new ArrayList<>();
+        }
+        if (n < 3 || !(toleranceUnits > 0d)) {
+            return new ArrayList<>(points);
+        }
+        boolean[] keep = new boolean[n];
+        keep[0] = true;
+        keep[n - 1] = true;
+        int[] fromStack = new int[n];
+        int[] toStack = new int[n];
+        int top = 0;
+        fromStack[top] = 0;
+        toStack[top] = n - 1;
+        top++;
+        while (top > 0) {
+            top--;
+            int from = fromStack[top];
+            int to = toStack[top];
+            if (to - from < 2) {
+                continue;
+            }
+            int farthest = -1;
+            double maxDeviation = -1d;
+            for (int i = from + 1; i < to; i++) {
+                double deviation = distanceToSegment(points.get(i), points.get(from), points.get(to));
+                if (deviation > maxDeviation) {
+                    maxDeviation = deviation;
+                    farthest = i;
+                }
+            }
+            if (farthest < 0 || maxDeviation <= toleranceUnits) {
+                continue;
+            }
+            keep[farthest] = true;
+            fromStack[top] = from;
+            toStack[top] = farthest;
+            top++;
+            fromStack[top] = farthest;
+            toStack[top] = to;
+            top++;
+        }
+        List<CampusPoint> result = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            if (keep[i]) {
+                result.add(points.get(i));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 等间隔收窄到不超过 {@code maxPoints} 个点，首点与末点一定保留。
+     * 抽稀后仍然太密的轨迹（长、弯多的记录）用它兜住上限。
+     */
+    public static List<CampusPoint> decimate(List<CampusPoint> points, int maxPoints) {
+        int n = points == null ? 0 : points.size();
+        if (n <= maxPoints || maxPoints < 2) {
+            return n == 0 ? new ArrayList<>() : new ArrayList<>(points);
+        }
+        List<CampusPoint> result = new ArrayList<>(maxPoints);
+        int lastIndex = -1;
+        for (int i = 0; i < maxPoints; i++) {
+            int index = (int) Math.round(i * (n - 1d) / (maxPoints - 1d));
+            if (index <= lastIndex) {
+                continue;
+            }
+            result.add(points.get(index));
+            lastIndex = index;
+        }
+        return result;
     }
 
     /** 闭合环的地理长度（米）。 */
