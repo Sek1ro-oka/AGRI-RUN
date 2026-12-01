@@ -7,7 +7,6 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.time.LocalDate;
-import java.util.Calendar;
 import java.util.Locale;
 
 /**
@@ -43,7 +42,18 @@ public final class StudySchedule {
     public static final int DEFAULT_BREAK_MINUTES = 5;
     /** 上午、下午第 2 节后的大课间；晚课始终用普通课间。 */
     public static final int DEFAULT_LONG_BREAK_MINUTES = 15;
-    private static final int DEFAULT_PERIODS_PER_SEGMENT = 4;
+    /** 默认上午 5 节、下午 4 节、晚课 3 节，共 12 节：第 5 节在午休前。 */
+    public static final int DEFAULT_MORNING_PERIODS = 5;
+    public static final int DEFAULT_AFTERNOON_PERIODS = 4;
+    public static final int DEFAULT_EVENING_PERIODS = 3;
+    /** 旧版内置作息各段 4 节；只用于识别「从未改过」的存量配置，以及兜底旧布局。 */
+    static final int OLD_DEFAULT_PERIODS_PER_SEGMENT = 4;
+    /**
+     * 作息 JSON 的布局版本：2 = 上午 5 / 下午 4 / 晚课 3。
+     * 旧版本不写这个字段；新版一律写 2，避免用户主动改回 4/4/4 后被再次迁移。
+     */
+    private static final String KEY_LAYOUT = "layout";
+    private static final int LAYOUT_FIVE_FOUR_THREE = 2;
 
     private static final int MORNING_START = 8 * 60;
     private static final int DAY_MINUTES = 24 * 60;
@@ -73,15 +83,14 @@ public final class StudySchedule {
     }
 
     /**
-     * 冬令时默认：上午 08:00、下午 13:30、晚课 18:30，各 4 节，45 分钟一节；
-     * 普通课间 5 分钟，上午/下午第 2 节后大课间 15 分钟。
+     * 冬令时默认：上午 08:00、下午 13:30、晚课 18:30，上午 5 节、下午 4 节、晚课 3 节，
+     * 45 分钟一节；普通课间 5 分钟，上午/下午第 2 节后大课间 15 分钟。
      */
     @NonNull
     public static StudySchedule winterDefault() {
         return new StudySchedule(MORNING_START, 13 * 60 + 30, 18 * 60 + 30,
                 DEFAULT_PERIOD_MINUTES, DEFAULT_BREAK_MINUTES, DEFAULT_LONG_BREAK_MINUTES,
-                DEFAULT_PERIODS_PER_SEGMENT, DEFAULT_PERIODS_PER_SEGMENT,
-                DEFAULT_PERIODS_PER_SEGMENT);
+                DEFAULT_MORNING_PERIODS, DEFAULT_AFTERNOON_PERIODS, DEFAULT_EVENING_PERIODS);
     }
 
     /** 夏令时默认：上午 08:00、下午 14:00、晚课 19:00，其余与冬令时一致。 */
@@ -89,8 +98,7 @@ public final class StudySchedule {
     public static StudySchedule summerDefault() {
         return new StudySchedule(MORNING_START, 14 * 60, 19 * 60,
                 DEFAULT_PERIOD_MINUTES, DEFAULT_BREAK_MINUTES, DEFAULT_LONG_BREAK_MINUTES,
-                DEFAULT_PERIODS_PER_SEGMENT, DEFAULT_PERIODS_PER_SEGMENT,
-                DEFAULT_PERIODS_PER_SEGMENT);
+                DEFAULT_MORNING_PERIODS, DEFAULT_AFTERNOON_PERIODS, DEFAULT_EVENING_PERIODS);
     }
 
     @NonNull
@@ -98,19 +106,25 @@ public final class StudySchedule {
         return season == SEASON_SUMMER ? summerDefault() : winterDefault();
     }
 
-    /** 5-10 月按夏令时展示，其余月份按冬令时；只作为未手动选择时的初始值。 */
-    public static int seasonForMonth(int month) {
-        return month >= 5 && month <= 10 ? SEASON_SUMMER : SEASON_WINTER;
+    /**
+     * 某天用夏令还是冬令：5 月 1 日至 10 月 7 日（含）为夏令，
+     * 10 月 7 日 24:00（即 10 月 8 日 00:00）起换冬令。
+     */
+    public static int seasonForDate(@NonNull LocalDate date) {
+        int month = date.getMonthValue();
+        int day = date.getDayOfMonth();
+        boolean summer = (month >= 5 && month <= 9) || (month == 10 && day <= 7);
+        return summer ? SEASON_SUMMER : SEASON_WINTER;
     }
 
     public static int currentSeason() {
-        return seasonForMonth(Calendar.getInstance().get(Calendar.MONTH) + 1);
+        return seasonForDate(LocalDate.now());
     }
 
     /**
-     * 下一次「按月推断」会翻面的日期：5 月 1 日进夏令时、11 月 1 日回冬令时。
+     * 下一次自动换季的日期：5 月 1 日进夏令时、10 月 8 日（10 月 7 日 24:00）回冬令时。
      *
-     * <p>用户没手动锁定作息时，作息在这一天自己变；提醒中心据此提前把「哪天会换季」讲出来，
+     * <p>用户没手动锁定作息时，作息在这两天自己变；提醒中心据此提前把「哪天会换季」讲出来，
      * 免得有人按旧钟点去教室。已经手动选过作息则返回 {@code null}——那是用户自己钉死的，
      * 不会自己变，说个日期反而是骗人。
      */
@@ -119,12 +133,13 @@ public final class StudySchedule {
         if (manuallyChosen || today == null) {
             return null;
         }
-        int month = today.getMonthValue();
-        if (month < 5) {
-            return LocalDate.of(today.getYear(), 5, 1);
+        LocalDate summerStart = LocalDate.of(today.getYear(), 5, 1);
+        LocalDate winterStart = LocalDate.of(today.getYear(), 10, 8);
+        if (today.isBefore(summerStart)) {
+            return summerStart;
         }
-        if (month < 11) {
-            return LocalDate.of(today.getYear(), 11, 1);
+        if (today.isBefore(winterStart)) {
+            return winterStart;
         }
         return LocalDate.of(today.getYear() + 1, 5, 1);
     }
@@ -357,6 +372,7 @@ public final class StudySchedule {
             json.put("morningCount", morningPeriods);
             json.put("afternoonCount", afternoonPeriods);
             json.put("eveningCount", eveningPeriods);
+            json.put(KEY_LAYOUT, LAYOUT_FIVE_FOUR_THREE);
         } catch (JSONException ignored) {
             // 只有放入非法键名时才会抛出，这里的键名固定合法。
         }
@@ -383,6 +399,7 @@ public final class StudySchedule {
         try {
             JSONObject json = new JSONObject(raw);
             StudySchedule defaults = defaultsForSeason(season);
+            int layout = json.optInt(KEY_LAYOUT, 1);
             boolean legacy = !json.has("breakLong");
             int afternoon = json.optInt("afternoon", defaults.afternoonStart);
             int evening = json.optInt("evening", defaults.eveningStart);
@@ -408,10 +425,35 @@ public final class StudySchedule {
                 schedule = new StudySchedule(morning, afternoon, evening, period,
                         oldBreak, oldBreak, morningCount, afternoonCount, eveningCount);
             }
-            return schedule.isValid() ? schedule : null;
+            if (!schedule.isValid()) {
+                return null;
+            }
+            if (layout < LAYOUT_FIVE_FOUR_THREE && isOldDefault(schedule, season)) {
+                return defaults;
+            }
+            return schedule;
         } catch (JSONException error) {
             return null;
         }
+    }
+
+    /**
+     * 是否仍是旧版内置作息（上午、下午、晚课各 4 节，其余字段与本季默认一致）。
+     *
+     * <p>只有整份作息原封不动才自动升级；用户改过任何一项（节数、起点、节长、课间）
+     * 都保留原样，避免把自定义配置改坏。新版写出的配置带布局标记，不再参与迁移。
+     */
+    private static boolean isOldDefault(@NonNull StudySchedule schedule, int season) {
+        StudySchedule defaults = defaultsForSeason(season);
+        return schedule.periodCount(SEGMENT_MORNING) == OLD_DEFAULT_PERIODS_PER_SEGMENT
+                && schedule.periodCount(SEGMENT_AFTERNOON) == OLD_DEFAULT_PERIODS_PER_SEGMENT
+                && schedule.periodCount(SEGMENT_EVENING) == OLD_DEFAULT_PERIODS_PER_SEGMENT
+                && schedule.morningStart() == defaults.morningStart()
+                && schedule.afternoonStart() == defaults.afternoonStart()
+                && schedule.eveningStart() == defaults.eveningStart()
+                && schedule.periodMinutes() == defaults.periodMinutes()
+                && schedule.breakMinutes() == defaults.breakMinutes()
+                && schedule.longBreakMinutes() == defaults.longBreakMinutes();
     }
 
     /** 0.6.1 及更早版本的下午起点，用于区分用户自定义值与旧默认值。 */

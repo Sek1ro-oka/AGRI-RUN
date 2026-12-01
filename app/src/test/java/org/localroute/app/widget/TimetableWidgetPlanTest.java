@@ -69,7 +69,7 @@ public class TimetableWidgetPlanTest {
     @Test
     public void todayClassesFollowClockOrderNotInsertOrder() {
         TimetableWidgetPlan plan = plan(Arrays.asList(
-                course("下午课", "一教101", 5, 6, "1-16"),
+                course("下午课", "一教101", 6, 7, "1-16"),
                 course("上午课", "三教301", 1, 2, "1-16")), SEMESTER_START, at(7, 0));
         assertEquals(TimetableWidgetPlan.Status.UPCOMING, plan.status());
         List<TimetableWidgetPlan.Slot> rows = plan.rows(4);
@@ -81,16 +81,16 @@ public class TimetableWidgetPlanTest {
 
     @Test
     public void inClassCountsDownRemainingMinutesAndStillShowsLaterClasses() {
-        // 冬令时第 3 节 09:50-10:35，第 5 节 13:30 起。
+        // 冬令时第 3 节 09:50-10:35，第 6 节 13:30 起。
         TimetableWidgetPlan plan = plan(Arrays.asList(
                 course("第一节", "", 1, 2, "1-16"),
                 course("第三节", "二教202", 3, 3, "1-16"),
-                course("第五节", "体育馆", 5, 5, "1-16")), SEMESTER_START, at(10, 10));
+                course("第六节", "体育馆", 6, 6, "1-16")), SEMESTER_START, at(10, 10));
         assertEquals(TimetableWidgetPlan.Status.IN_CLASS, plan.status());
         assertEquals(1, plan.currentIndex());
         assertEquals("第三节", plan.current().course().name());
         assertEquals(25, plan.minutesRemaining());
-        assertEquals("第五节", plan.next().course().name());
+        assertEquals("第六节", plan.next().course().name());
         // 13:30 − 10:10。
         assertEquals(200, plan.minutesToNext());
     }
@@ -111,7 +111,7 @@ public class TimetableWidgetPlanTest {
         int tomorrowWeekday = TODAY.plusDays(1).getDayOfWeek().getValue();
         List<TimetableCourse> courses = Arrays.asList(
                 course("上午课", "", 1, 2, "1-16"),
-                TimetableCourse.create("明天的课", "", "一教201", tomorrowWeekday, 5, 6, "1-16"));
+                TimetableCourse.create("明天的课", "", "一教201", tomorrowWeekday, 6, 7, "1-16"));
         TimetableWidgetPlan plan = plan(courses, SEMESTER_START, at(20, 0));
         assertEquals(TimetableWidgetPlan.Status.TODAY_DONE, plan.status());
         assertEquals(1, plan.todaySlots().size());
