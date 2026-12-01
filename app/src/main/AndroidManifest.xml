@@ -246,6 +246,11 @@
                 android:resource="@xml/timetable_wide_widget_info" />
         </receiver>
 
+        <!-- 节点闹钟只通过显式 PendingIntent 触发，不需要导出。 -->
+        <receiver
+            android:name=".widget.TimetableWidgetRefreshReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".ui.DiagnosticsActivity"
             android:exported="false"

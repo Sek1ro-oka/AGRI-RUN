@@ -49,6 +49,7 @@ import org.localroute.app.study.TimetableCourse;
 import org.localroute.app.update.UpdateChecker;
 import org.localroute.app.update.UpdateManager;
 import org.localroute.app.update.UpdatePromptPolicy;
+import org.localroute.app.widget.TimetableWidgets;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -130,6 +131,8 @@ public class MainActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        // 回到 App 时主动追平桌面小组件；没有组件时这里只做一次空检查。
+        TimetableWidgets.refreshAll(this);
         if (OnboardingState.shouldShow(this)) {
             if (!onboardingOpen) {
                 onboardingOpen = true;

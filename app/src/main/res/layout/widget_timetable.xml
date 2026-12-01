@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    课程表 2×2：日期/周次 + 下一节课程 +（有空间时）随后一节。
-    课程用浅色卡片区分，下一节品牌浅绿；不再使用圆点/时间轴。
+    课程表 2×2：日期/周次 + 今天的紧凑课程列表。
+    只让当前/下一节的高亮变化，课程行本身不随上课结束删除。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -16,6 +16,7 @@
     tools:ignore="SmallSp,DisableBaselineAlignment,UseCompoundDrawables">
 
     <LinearLayout
+        android:id="@+id/widgetTimetableHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:baselineAligned="false"
@@ -64,26 +65,50 @@
                 android:src="@drawable/ic_study_calendar" />
 
             <TextView
-                android:id="@+id/widgetTimetableRemaining"
+                android:id="@+id/widgetTimetableStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="3dp"
+                android:layout_marginTop="2dp"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="@string/widget_timetable_preview_remaining"
                 android:textColor="@color/campus_mint_dark"
                 android:textSize="7sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/widgetTimetableSectionTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/campus_ink"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <LinearLayout
-        android:id="@+id/widgetTimetableCards"
+        android:id="@+id/widgetTimetableRows"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="3dp"
         android:layout_weight="1"
         android:orientation="vertical" />
+
+    <TextView
+        android:id="@+id/widgetTimetableNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/campus_muted"
+        android:textSize="7sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/widgetTimetableState"

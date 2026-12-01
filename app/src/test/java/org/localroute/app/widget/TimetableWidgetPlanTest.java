@@ -89,6 +89,7 @@ public class TimetableWidgetPlanTest {
         assertEquals(1, plan.currentIndex());
         assertEquals("第三节", plan.current().course().name());
         assertEquals("第六节", plan.next().course().name());
+        assertEquals("第三节", plan.highlightedToday().course().name());
         assertEquals(2, plan.todayRemaining());
     }
 
@@ -112,6 +113,7 @@ public class TimetableWidgetPlanTest {
         assertEquals(TimetableWidgetPlan.Status.TODAY_DONE, plan.status());
         assertEquals(1, plan.todaySlots().size());
         assertEquals(LocalDate.of(2026, 11, 19), plan.next().day());
+        assertNull(plan.highlightedToday());
     }
 
     @Test
@@ -176,15 +178,14 @@ public class TimetableWidgetPlanTest {
     }
 
     @Test
-    public void cardCountFollowsHeightThreshold() {
-        assertEquals(TimetableWidgetPlan.DEFAULT_CARDS,
-                TimetableWidgetPlan.cardsForHeight(0));
-        assertEquals(1, TimetableWidgetPlan.cardsForHeight(110));
-        assertEquals(1, TimetableWidgetPlan.cardsForHeight(
-                TimetableWidgetPlan.TWO_CARD_MIN_HEIGHT_DP - 1));
-        assertEquals(2, TimetableWidgetPlan.cardsForHeight(
-                TimetableWidgetPlan.TWO_CARD_MIN_HEIGHT_DP));
-        assertEquals(2, TimetableWidgetPlan.cardsForHeight(300));
+    public void rowsFollowHeight() {
+        assertEquals(3, TimetableWidgetPlan.rowsForHeight(0));
+        assertEquals(1, TimetableWidgetPlan.rowsForHeight(110));
+        assertEquals(2, TimetableWidgetPlan.rowsForHeight(140));
+        assertEquals(3, TimetableWidgetPlan.rowsForHeight(150));
+        assertEquals(4, TimetableWidgetPlan.rowsForHeight(180));
+        assertEquals(TimetableWidgetPlan.MAX_ROWS,
+                TimetableWidgetPlan.rowsForHeight(300));
     }
 
     @Test

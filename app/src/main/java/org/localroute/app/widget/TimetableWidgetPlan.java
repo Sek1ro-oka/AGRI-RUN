@@ -16,11 +16,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 课程表 2×2 要展示的当前/下一节卡片、今天剩余课程与下一个有课日。
+ * 课程表 2×2 要展示的今天紧凑课程列表与下一个有课日。
  *
- * <p>纯 Java，不依赖 Android 与 RemoteViews，可在 JVM 单元测试里逐条断言状态机：
- * 未导入课表、今天没课、正在上课、等下一节、今天上完、学期结束，这六种覆盖了用户看到
- * 2×2 卡片时的全部处境。今天上完后仍会带出下一个有课日，不会只剩一句「今天没课」。
+ * <p>今天已结束的课程仍保留在列表里，上课/下课只切换当前/下一节高亮；高度不够时
+ * provider 会截取包含高亮行的窗口并显示「另有 N 节」。今天没有课时展示下一个有课日。
  *
  * <p>周次过滤依赖开学日期：没设置时不做周次过滤并把 {@link #weekKnown()} 标成 false，
  * 组件据此提示「按全部周次显示」，避免因为缺一个设置项而整块空白。
@@ -30,10 +29,12 @@ public final class TimetableWidgetPlan {
     /** 今天上完课后，往后最多找几天，超出就当作「近期没课」。 */
     public static final int HORIZON_DAYS = 7;
 
-    /** 2×2 组件默认显示两张课程卡。 */
-    public static final int DEFAULT_CARDS = 2;
-    /** 高度不足这个值时只显示主卡，避免第二张被裁掉。 */
-    public static final int TWO_CARD_MIN_HEIGHT_DP = 140;
+    public static final int MIN_ROWS = 1;
+    public static final int MAX_ROWS = 4;
+    /** 头部与内边距大约占掉的 dp。 */
+    private static final int CHROME_DP = 59;
+    /** 一行紧凑课程约占的 dp。 */
+    private static final int ROW_DP = 30;
 
     public enum Status {
         /** 一条课程都没有：先去导入或手动添加。 */
@@ -240,6 +241,22 @@ public final class TimetableWidgetPlan {
         return next;
     }
 
+    /** 今天之后最近的一节；下一节在明天或更晚时为 null。 */
+    @Nullable
+    public Slot nextToday() {
+        if (next == null || todaySlots.isEmpty()) {
+            return null;
+        }
+        return next.day().equals(todaySlots.get(0).day()) ? next : null;
+    }
+
+    /** 今天需要高亮的一节：正在上的优先，否则下一节；全上完时为 null。 */
+    @Nullable
+    public Slot highlightedToday() {
+        Slot current = current();
+        return current != null ? current : nextToday();
+    }
+
     @NonNull
     public Status status() {
         return status;
@@ -287,12 +304,13 @@ public final class TimetableWidgetPlan {
         return todaySlots;
     }
 
-    /** 2×2 组件高度换算成卡片数；0/负数按默认两张。 */
-    public static int cardsForHeight(int heightDp) {
+    /** 2×2 组件高度换算成紧凑课程行数；0/负数按默认三行。 */
+    public static int rowsForHeight(int heightDp) {
         if (heightDp <= 0) {
-            return DEFAULT_CARDS;
+            return 3;
         }
-        return heightDp < TWO_CARD_MIN_HEIGHT_DP ? 1 : 2;
+        int rows = (heightDp - CHROME_DP) / ROW_DP;
+        return Math.max(MIN_ROWS, Math.min(MAX_ROWS, rows));
     }
 
     /**

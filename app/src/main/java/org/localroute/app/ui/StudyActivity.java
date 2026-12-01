@@ -43,6 +43,7 @@ import org.localroute.app.study.StudyHomeworkCache;
 import org.localroute.app.study.StudySchedule;
 import org.localroute.app.study.StudySession;
 import org.localroute.app.study.StudySessionStore;
+import org.localroute.app.widget.TimetableWidgets;
 import org.localroute.app.study.StudyTimetableStore;
 import org.localroute.app.study.TimetableCourse;
 import org.localroute.app.study.TimetableDay;
@@ -245,6 +246,7 @@ public class StudyActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        TimetableWidgets.refreshAll(this);
         if (binding == null) {
             return;
         }
