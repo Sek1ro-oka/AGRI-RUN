@@ -10,6 +10,7 @@
     <color name="study_block_violet_text">#E0D1FF</color>
     <color name="study_block_rose_fill">#543344</color>
     <color name="study_block_rose_text">#FFD0E3</color>
+    <color name="study_today_bg">#242A31</color>
     <color name="study_state_pending_fill">#4E321D</color>
     <color name="study_state_expired_fill">#353D46</color>
     <color name="study_state_other_fill">#263E38</color>

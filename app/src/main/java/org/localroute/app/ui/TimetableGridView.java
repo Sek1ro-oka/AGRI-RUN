@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat;
 
 import org.localroute.app.R;
 import org.localroute.app.study.StudySchedule;
+import org.localroute.app.study.TimetableColors;
 import org.localroute.app.study.TimetableCourse;
 
 import java.time.LocalDate;
@@ -48,6 +49,7 @@ public class TimetableGridView extends View {
 
     private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint todayPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint detailPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -67,6 +69,7 @@ public class TimetableGridView extends View {
     private final int colorWeekend;
     private final int colorToday;
 
+    private final RectF todayRect = new RectF();
     private final List<Block> blocks = new ArrayList<>();
     private final List<TimetableCourse> courses = new ArrayList<>();
     private final int touchSlop;
@@ -135,6 +138,9 @@ public class TimetableGridView extends View {
         colorMintDark = ContextCompat.getColor(context, R.color.campus_mint_dark);
         colorWeekend = ContextCompat.getColor(context, R.color.study_weekend_bg);
         colorToday = ContextCompat.getColor(context, R.color.study_today_bg);
+        todayPaint.setStyle(Paint.Style.STROKE);
+        todayPaint.setStrokeWidth(2f * density);
+        todayPaint.setColor(colorMintDark);
     }
 
     public void setOnEmptySlotClickListener(@Nullable OnEmptySlotClickListener listener) {
@@ -169,21 +175,34 @@ public class TimetableGridView extends View {
         displayPeriods = Math.min(TimetableCourse.MAX_PERIOD,
                 Math.max(8, Math.max(schedule.totalPeriods(), maxEnd)));
         rebuildBlocks(courses);
+        setContentDescription(buildContentDescription(courses.size(), weekStart, todayWeekday));
+        requestLayout();
+        invalidate();
+    }
+
+    /**
+     * 读屏描述：没有开学日期时也会高亮今天的星期，所以 todayWeekday 有效就报“今天”，
+     * 不依赖 weekStart 是否有日期。
+     */
+    @NonNull
+    static String buildContentDescription(int courseCount, @Nullable LocalDate weekStart,
+                                          int todayWeekday) {
         StringBuilder description = new StringBuilder("周课表");
         if (weekStart != null) {
             description.append('，').append(DATE_FORMAT.format(weekStart)).append(" 起");
         }
-        description.append(String.format(Locale.CHINA, "，共 %d 门课", courses.size()));
-        setContentDescription(description.toString());
-        requestLayout();
-        invalidate();
+        description.append(String.format(Locale.CHINA, "，共 %d 门课", courseCount));
+        if (todayWeekday >= 1 && todayWeekday <= DAYS) {
+            description.append("，今天").append(DAY_LABELS[todayWeekday - 1]);
+        }
+        return description.toString();
     }
 
     private void rebuildBlocks(@NonNull List<TimetableCourse> courses) {
         blocks.clear();
         int textWidth = Math.max(1, dayColumnWidth - Math.round(9 * density));
         for (TimetableCourse course : courses) {
-            int index = Math.floorMod(course.id().hashCode(), blockFills.length);
+            int index = TimetableColors.indexFor(course, blockFills.length);
             int span = Math.max(1, course.endPeriod() - course.startPeriod() + 1);
             TextPaint titlePaint = new TextPaint(this.titlePaint);
             titlePaint.setColor(blockTexts[index]);
@@ -348,6 +367,17 @@ public class TimetableGridView extends View {
             canvas.translate(0, block.title.getHeight() + 1 * density);
             block.sub.draw(canvas);
             canvas.restore();
+        }
+
+        // 今日列描边画在课程卡之后：卡片是不透明的，底下的浅色会被完全盖住；
+        // 放到最后画，才能保证不管今天有没有课、课程是什么颜色，都能看出是哪一列。
+        if (today >= 1 && today <= DAYS) {
+            float left = timeColumnWidth + (today - 1) * dayColumnWidth + 1.5f * density;
+            float right = timeColumnWidth + today * dayColumnWidth - 1.5f * density;
+            float top = headerHeight + 1.5f * density;
+            float bottom = gridHeight - 1.5f * density;
+            todayRect.set(left, top, right, bottom);
+            canvas.drawRoundRect(todayRect, 8 * density, 8 * density, todayPaint);
         }
 
         canvas.restore();
