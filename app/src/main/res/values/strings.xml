@@ -1023,7 +1023,11 @@
     <string name="widget_timetable_week_ended">已结课</string>
     <string name="app_settings_widget_title">桌面课表小组件</string>
     <string name="app_settings_widget_subtitle">课程表 2×2 或 4×2/4×3，任选一种</string>
-    <string name="widget_pin_requested">已请求添加，请在桌面弹出的确认框里点「添加到桌面」</string>
+    <string name="widget_pin_requested">已发送添加请求。若桌面没有出现，请长按桌面空白处 → 「小组件」 → 选择「课程表」。</string>
+    <string name="widget_pin_guide_title">添加课表小组件</string>
+    <string name="widget_pin_guide_message">已尝试添加小组件。小米/红米桌面通常不弹确认框，可能直接把小组件放到当前或新的一页。\n\n如果桌面没有出现：先左右滑一下看看；仍没有，请长按桌面空白处 → 「添加小部件」 → 选择 UNLOOP 的「课程表」。若系统提示没有权限，请在应用权限里允许「桌面快捷方式」。</string>
+    <string name="widget_pin_open_settings">去应用设置</string>
+    <string name="widget_pin_got_it">知道了</string>
 
     <!-- 提醒中心：所有会主动通知的事，加上不发通知但会改上课安排的事。 -->
     <string name="app_settings_reminders_title">提醒中心</string>

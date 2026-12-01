@@ -34,6 +34,11 @@
         没授权时 OverlayPanel 什么都不做，不影响主流程。
     -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!--
+        小米/红米把「应用内直接添加小部件」挂在桌面的「桌面快捷方式」权限下。
+        声明后由用户在系统权限里允许；未允许时 requestPinAppWidget 可能静默不落地。
+    -->
+    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
     <application
         android:name=".UnloopApplication"

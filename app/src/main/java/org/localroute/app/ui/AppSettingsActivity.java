@@ -6,6 +6,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -54,6 +55,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 应用设置：语言（本期只展示入口）、激活码、界面风格与本机数据备份。
@@ -146,11 +148,7 @@ public class AppSettingsActivity extends AppCompatActivity {
     private void showTimetableWidgetChooser() {
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
         if (!manager.isRequestPinAppWidgetSupported()) {
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.app_settings_widget_title)
-                    .setMessage(R.string.widget_pin_unsupported)
-                    .setPositiveButton(R.string.backup_confirm, null)
-                    .show();
+            showWidgetPinUnsupported();
             return;
         }
         String[] styles = {
@@ -168,10 +166,58 @@ public class AppSettingsActivity extends AppCompatActivity {
     private void pinTimetableWidget(@NonNull Class<?> providerClass) {
         AppWidgetManager manager = AppWidgetManager.getInstance(this);
         ComponentName provider = new ComponentName(this, providerClass);
-        manager.requestPinAppWidget(provider, null, null);
+        boolean requested;
+        try {
+            requested = manager.requestPinAppWidget(provider, null, null);
+        } catch (RuntimeException unsupported) {
+            requested = false;
+        }
         // 组件落地后马上挂上数据变更监听，改完课表桌面上就能跟着变。
         TimetableWidgetSync.attach(this);
-        toast(getString(R.string.widget_pin_requested));
+
+        if (isXiaomiFamily()) {
+            // 小米/红米不弹系统确认框，且返回 true 也不代表真的落地；给手动路径。
+            showWidgetPinGuide();
+        } else if (requested) {
+            toast(getString(R.string.widget_pin_requested));
+        } else {
+            showWidgetPinUnsupported();
+        }
+    }
+
+    private void showWidgetPinUnsupported() {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.app_settings_widget_title)
+                .setMessage(R.string.widget_pin_unsupported)
+                .setPositiveButton(R.string.backup_confirm, null)
+                .show();
+    }
+
+    private void showWidgetPinGuide() {
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.widget_pin_guide_title)
+                .setMessage(R.string.widget_pin_guide_message)
+                .setPositiveButton(R.string.widget_pin_open_settings,
+                        (dialog, which) -> openAppDetailsSettings())
+                .setNegativeButton(R.string.widget_pin_got_it, null)
+                .show();
+    }
+
+    private void openAppDetailsSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException missing) {
+            toast(getString(R.string.reminder_center_open_failed));
+        }
+    }
+
+    private static boolean isXiaomiFamily() {
+        String maker = Build.MANUFACTURER == null ? ""
+                : Build.MANUFACTURER.toLowerCase(Locale.ROOT);
+        String brand = Build.BRAND == null ? "" : Build.BRAND.toLowerCase(Locale.ROOT);
+        return maker.contains("xiaomi") || brand.contains("xiaomi")
+                || brand.contains("redmi") || brand.contains("poco");
     }
 
     /** 导出：先让用户勾选段落，再由系统保存面板决定落到哪个文件。 */
