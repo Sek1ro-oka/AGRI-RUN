@@ -51,23 +51,23 @@ public class HomeUpcomingTest {
 
     private static List<TimetableCourse> weekdays() {
         List<TimetableCourse> list = new ArrayList<>(Arrays.asList(
-                // 今天：1-2 已结束，3-4 正在上，5-6、7-8 还没上。
+                // 今天：1-2 已结束，3-4 正在上，6-7、8-9 还没上。
                 course("a", 3, 1, 2), course("b", 3, 3, 4),
-                course("c", 3, 5, 6), course("d", 3, 7, 8),
+                course("c", 3, 6, 7), course("d", 3, 8, 9),
                 // 明天三节（最后一节是晚课）。
-                course("e", 4, 1, 2), course("f", 4, 3, 4), course("g", 4, 9, 10),
+                course("e", 4, 1, 2), course("f", 4, 3, 4), course("g", 4, 10, 11),
                 // 周五两节。
-                course("h", 5, 3, 4), course("i", 5, 5, 6)));
+                course("h", 5, 3, 4), course("i", 5, 6, 7)));
         return list;
     }
 
     private static List<TimetableCourse> weekOnly() {
         List<TimetableCourse> list = new ArrayList<>(Arrays.asList(
                 weekCourse("a", 3, 1, 2), weekCourse("b", 3, 3, 4),
-                weekCourse("c", 3, 5, 6), weekCourse("d", 3, 7, 8),
+                weekCourse("c", 3, 6, 7), weekCourse("d", 3, 8, 9),
                 weekCourse("e", 4, 1, 2), weekCourse("f", 4, 3, 4),
-                weekCourse("g", 4, 9, 10),
-                weekCourse("h", 5, 3, 4), weekCourse("i", 5, 5, 6)));
+                weekCourse("g", 4, 10, 11),
+                weekCourse("h", 5, 3, 4), weekCourse("i", 5, 6, 7)));
         return list;
     }
 
@@ -113,7 +113,7 @@ public class HomeUpcomingTest {
     @Test
     public void fewerClassesThanLimitHasNothingHidden() {
         HomeUpcoming.Feed feed = feed(new ArrayList<>(Arrays.asList(
-                weekCourse("a", 3, 1, 2), weekCourse("b", 3, 5, 6), weekCourse("c", 3, 7, 8))),
+                weekCourse("a", 3, 1, 2), weekCourse("b", 3, 6, 7), weekCourse("c", 3, 8, 9))),
                 HomeUpcoming.DEFAULT_LIMIT);
 
         assertEquals(2, feed.shown());

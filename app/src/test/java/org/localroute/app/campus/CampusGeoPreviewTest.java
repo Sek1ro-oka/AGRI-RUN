@@ -89,6 +89,17 @@ public class CampusGeoPreviewTest {
     }
 
     @Test
+    public void duplicateTapCanCollapseBelowMinimumRingNodes() {
+        List<CampusPoint> taps = Arrays.asList(
+                new CampusPoint(0, 0), new CampusPoint(1, 0), new CampusPoint(100, 100));
+        assertEquals(2, CampusGeo.autoCorrectClosed(taps).size());
+        assertEquals(2, CampusGeo.previewClosed(taps).size());
+        assertEquals(RouteDraftStatus.NEED_MORE_NODES, RouteDraftStatus.evaluate(
+                CampusGeo.autoCorrectClosed(taps).size(),
+                CampusGeo.previewLapMeters(taps, MPU), 3, 120d, 800d));
+    }
+
+    @Test
     public void previewNeverMutatesTheDraft() {
         List<CampusPoint> taps = new ArrayList<>(rectangle());
         CampusGeo.previewClosed(taps);

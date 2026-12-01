@@ -120,7 +120,7 @@ public class ClassReminderPlannerTest {
         List<TimetableCourse> courses = Arrays.asList(
                 course("晚课", 1, 9, 10, "1-16"),
                 course("高数", 1, 1, 2, "1-16"),
-                course("英语", 2, 5, 6, "1-16"));
+                course("英语", 2, 6, 7, "1-16"));
         LocalDateTime now = START.atTime(0, 0);
         List<ClassReminderPlanner.Reminder> reminders = ClassReminderPlanner.upcoming(
                 courses, WINTER, START, 20, now, 10, 2, NONE);
@@ -200,7 +200,7 @@ public class ClassReminderPlannerTest {
     @Test
     public void nextReturnsEarliest() {
         List<TimetableCourse> courses = Arrays.asList(
-                course("英语", 2, 5, 6, "1-16"),
+                course("英语", 2, 6, 7, "1-16"),
                 course("高数", 1, 1, 2, "1-16"));
         ClassReminderPlanner.Reminder next = ClassReminderPlanner.next(
                 courses, WINTER, START, 20, START.atTime(0, 0), 10, 7, NONE);

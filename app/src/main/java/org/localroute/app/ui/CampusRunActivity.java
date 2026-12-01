@@ -15,6 +15,7 @@ import android.provider.Settings;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.PointF;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -63,9 +64,12 @@ import org.localroute.app.campus.CampusPoint;
 import org.localroute.app.campus.CampusPresets;
 import org.localroute.app.campus.CampusRoute;
 import org.localroute.app.campus.CampusRouteCodec;
+import org.localroute.app.campus.PinRevealPlan;
 import org.localroute.app.campus.PresetConflicts;
 import org.localroute.app.campus.PresetUnlock;
+import org.localroute.app.campus.RouteDraftEditor;
 import org.localroute.app.campus.RouteDraftStatus;
+import org.localroute.app.campus.VertexPicker;
 import org.localroute.app.databinding.ActivityCampusRunBinding;
 import org.localroute.app.databinding.DialogCampusRoutesBinding;
 import org.localroute.app.diagnostics.DiagnosticLog;
@@ -73,6 +77,7 @@ import org.localroute.app.map.AmapRouteMapView;
 import org.localroute.app.map.MapBackendPolicy;
 import org.localroute.app.map.RouteMapController;
 import org.localroute.app.map.RouteMapHost;
+import org.localroute.app.map.RoutePinIcon;
 import org.localroute.app.overlay.OverlayHost;
 import org.localroute.app.overlay.OverlayPanel;
 import org.localroute.app.run.RunRequest;
@@ -104,6 +109,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 校园快跑：虚拟定位跑圈。
@@ -159,6 +166,13 @@ public final class CampusRunActivity extends AppCompatActivity {
     private static final int DEFAULT_PACE_RIDE = 200;
     private static final int DRAFT_MIN = 3;
     private static final int DRAFT_MAX = 24;
+    private static final int OP_NONE = 0;
+    private static final int OP_INSERT = 1;
+    private static final float NUDGE_STEP_DP = 16f;
+    /** 图钉锚在底部：钉身宽 28dp（半宽 14dp）、钉尖向上 40dp；命中再加余量。 */
+    private static final float PIN_HALF_WIDTH_DP = RoutePinIcon.WIDTH_DP / 2f;
+    private static final float PIN_HEIGHT_DP = RoutePinIcon.HEIGHT_DP;
+    private static final float PIN_HIT_MARGIN_DP = 8f;
     private static final double CUSTOM_MIN_METERS = 120d;
     private static final double CUSTOM_MAX_METERS = 800d;
     private static final long NATURAL_INTERVAL_MS = 2500L;
@@ -224,13 +238,21 @@ public final class CampusRunActivity extends AppCompatActivity {
 
     private boolean runScreenVisible;
     private boolean drawMode;
-    private final List<CampusPoint> draftPoints = new ArrayList<>();
+    private final RouteDraftEditor draftEditor = new RouteDraftEditor();
+    /** 待定的单点编辑操作：{@link #OP_NONE} / {@link #OP_INSERT}。 */
+    private int pendingNodeOp = OP_NONE;
     /** 草稿的实时预览跑线（修正 + 平滑之后），横幅与地图渲染共用。 */
-    private List<CampusPoint> draftPreview = new ArrayList<>();
+    private final List<CampusPoint> draftPreview = new ArrayList<>();
+    /** 修正后参与成环的航点数：状态判定与保存守卫都必须用它，不能用平滑采样点数。 */
+    private int draftRingNodes;
     /** 预览跑线的圈长（米），绘制过程中每一步都刷新。 */
     private double draftLapMeters;
     /** 导入的 GPX 文件上限：轨迹文本几十万行也远不到这个数，超了只会是选错了文件。 */
     private static final int MAX_IMPORT_FILE_BYTES = 8 * 1024 * 1024;
+    /** 首尾相距超过该值的轨迹，导入前提示会补一条直线闭合。 */
+    private static final double TRACK_CLOSURE_WARN_METERS = 30d;
+    private final ExecutorService gpxExecutor = Executors.newSingleThreadExecutor();
+    private boolean gpxImporting;
     /** GPX 文件由用户自己挑，这里只读他选中的那一个。 */
     private final ActivityResultLauncher<Intent> gpxLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
@@ -833,12 +855,34 @@ public final class CampusRunActivity extends AppCompatActivity {
         binding.buttonEndRun.setOnClickListener(v -> requestStop());
 
         binding.buttonDrawUndo.setOnClickListener(v -> {
-            if (!draftPoints.isEmpty()) {
-                draftPoints.remove(draftPoints.size() - 1);
-                draftHaptic(HapticFeedbackConstants.LONG_PRESS);
-                renderMapDraft();
-                updateDrawBanner();
+            if (pendingNodeOp == OP_INSERT) {
+                // 有待定的「插入」时，第一次点「撤销」只取消插入并刷新横幅，不弹撤销栈。
+                pendingNodeOp = OP_NONE;
+                refreshDrawState();
+                return;
             }
+            if (draftEditor.undo()) {
+                draftHaptic(HapticFeedbackConstants.LONG_PRESS);
+            }
+            refreshDrawState();
+        });
+        binding.buttonNudgeLeft.setOnClickListener(v -> nudgeSelected(-NUDGE_STEP_DP, 0f));
+        binding.buttonNudgeUp.setOnClickListener(v -> nudgeSelected(0f, -NUDGE_STEP_DP));
+        binding.buttonNudgeDown.setOnClickListener(v -> nudgeSelected(0f, NUDGE_STEP_DP));
+        binding.buttonNudgeRight.setOnClickListener(v -> nudgeSelected(NUDGE_STEP_DP, 0f));
+        binding.buttonDrawDelete.setOnClickListener(v -> {
+            pendingNodeOp = OP_NONE;
+            if (draftEditor.removeSelected()) {
+                refreshDrawState();
+            }
+        });
+        binding.buttonDrawInsert.setOnClickListener(v -> {
+            if (draftEditor.selectedIndex() < 0) {
+                return;
+            }
+            // 再点一次「在此后插入」= 取消待定的插入。
+            pendingNodeOp = (pendingNodeOp == OP_INSERT) ? OP_NONE : OP_INSERT;
+            updateDrawBanner();
         });
         binding.buttonDrawCancel.setOnClickListener(v -> requestExitDrawMode());
         binding.buttonDrawDone.setOnClickListener(v -> finishDrawMode());
@@ -858,8 +902,7 @@ public final class CampusRunActivity extends AppCompatActivity {
     private void setupMap() {
         RouteMapController.OnMapClickListener listener = point -> {
             if (drawMode) {
-                // 自定义路线仍按固定比例存成设计坐标，底图显示的是真实地点。
-                addDraftPoint(CampusGeo.toDesign(point, CampusRoute.CUSTOM_METERS_PER_UNIT));
+                onDrawMapTap(point);
             }
         };
         MapBackendPolicy.Decision backend = MapBackendPolicy.choose(
@@ -959,7 +1002,7 @@ public final class CampusRunActivity extends AppCompatActivity {
         if (mapHost == null) {
             return;
         }
-        if (draftPoints.isEmpty()) {
+        if (draftEditor.size() == 0) {
             renderedRoute = null;
             syncMapRoute(false);
             return;
@@ -968,7 +1011,138 @@ public final class CampusRunActivity extends AppCompatActivity {
         renderedRoute = null;
         mapHost.renderDraft(
                 CampusGeo.toGeoList(draftPreview, CampusRoute.CUSTOM_METERS_PER_UNIT),
-                CampusGeo.toGeoList(draftPoints, CampusRoute.CUSTOM_METERS_PER_UNIT));
+                CampusGeo.toGeoList(draftEditor.points(), CampusRoute.CUSTOM_METERS_PER_UNIT),
+                draftEditor.selectedIndex());
+    }
+
+    /** 绘制态点击：先执行待定的移动/插入，其次命中已有节点选中它，否则新增一个节点。 */
+    private void onDrawMapTap(GeoPoint point) {
+        if (pendingNodeOp == OP_INSERT) {
+            applyPendingNodeOp(point);
+            return;
+        }
+        int hit = hitTestNode(point);
+        if (hit >= 0) {
+            if (hit == draftEditor.selectedIndex()) {
+                // 再点一次已选中的节点 = 取消选中。
+                draftEditor.clearSelection();
+                refreshDrawState();
+            } else {
+                selectNode(hit);
+            }
+            return;
+        }
+        draftEditor.clearSelection();
+        // 自定义路线仍按固定比例存成设计坐标，底图显示的是真实地点。
+        addDraftPoint(CampusGeo.toDesign(point, CampusRoute.CUSTOM_METERS_PER_UNIT));
+    }
+
+    /** 命中检测：把航点与点击点都投影到屏幕像素，按图钉矩形找命中的最近节点。 */
+    private int hitTestNode(GeoPoint point) {
+        if (mapHost == null || draftEditor.size() == 0) {
+            return -1;
+        }
+        PointF tap = mapHost.project(point);
+        if (tap == null) {
+            return -1;
+        }
+        List<GeoPoint> geo = CampusGeo.toGeoList(
+                draftEditor.points(), CampusRoute.CUSTOM_METERS_PER_UNIT);
+        float[] xs = new float[geo.size()];
+        float[] ys = new float[geo.size()];
+        for (int i = 0; i < geo.size(); i++) {
+            PointF screen = mapHost.project(geo.get(i));
+            if (screen == null) {
+                return -1;
+            }
+            xs[i] = screen.x;
+            ys[i] = screen.y;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        // 图钉锚在底部（钉尖对准坐标）、钉身向上；命中按图钉矩形而非以钉尖为圆心的小圆，
+        // 这样点图钉头部也能选中而不是误加点。
+        float halfWidth = (PIN_HALF_WIDTH_DP + PIN_HIT_MARGIN_DP) * density;
+        float heightAbove = (PIN_HEIGHT_DP + PIN_HIT_MARGIN_DP) * density;
+        float marginBelow = PIN_HIT_MARGIN_DP * density;
+        return VertexPicker.nearestPin(xs, ys, tap.x, tap.y, halfWidth, heightAbove, marginBelow);
+    }
+
+    private void selectNode(int index) {
+        if (draftEditor.select(index)) {
+            pendingNodeOp = OP_NONE;
+            refreshDrawState();
+            // 选中后节点操作行会展开工具条，可能正好盖住这枚图钉；等布局稳定后把它移回可见区。
+            binding.drawBar.post(this::revealSelectedNode);
+        }
+    }
+
+    /** 选中节点的图钉被顶部工具条或地图底边盖住时，平移地图把整枚图钉带回可见区。 */
+    private void revealSelectedNode() {
+        if (binding == null || mapHost == null) {
+            return;
+        }
+        int index = draftEditor.selectedIndex();
+        if (index < 0 || binding.drawBar.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        GeoPoint point = CampusGeo.toGeo(
+                draftEditor.points().get(index), CampusRoute.CUSTOM_METERS_PER_UNIT);
+        PointF tip = mapHost.project(point);
+        if (tip == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        float[] pan = PinRevealPlan.panToReveal(
+                tip.x, tip.y,
+                RoutePinIcon.WIDTH_DP * density, RoutePinIcon.HEIGHT_DP * density,
+                binding.drawBar.getLeft(), binding.drawBar.getTop(),
+                binding.drawBar.getRight(), binding.drawBar.getBottom(),
+                binding.mapContainer.getHeight(), PIN_HIT_MARGIN_DP * density);
+        if (pan != null) {
+            mapHost.panContentByPixels(pan[0], pan[1]);
+        }
+    }
+
+    /** 执行待定的「在此后插入」，目标位置由下一次点击给出。 */
+    private void applyPendingNodeOp(GeoPoint point) {
+        CampusPoint design = CampusGeo.toDesign(point, CampusRoute.CUSTOM_METERS_PER_UNIT);
+        if (pendingNodeOp == OP_INSERT) {
+            if (draftEditor.size() >= DRAFT_MAX) {
+                toast(getString(R.string.campus_draw_too_many));
+            } else {
+                draftEditor.insertAfterSelected(design, DRAFT_MAX);
+            }
+        }
+        pendingNodeOp = OP_NONE;
+        refreshDrawState();
+    }
+
+    /** 方向键微调选中节点：按固定屏幕距离（dp）在当前地图比例下换算成地理位移，并保持选中以便连续微调。 */
+    private void nudgeSelected(float dxDp, float dyDp) {
+        int index = draftEditor.selectedIndex();
+        if (index < 0 || mapHost == null) {
+            return;
+        }
+        GeoPoint current = CampusGeo.toGeo(
+                draftEditor.points().get(index), CampusRoute.CUSTOM_METERS_PER_UNIT);
+        PointF screen = mapHost.project(current);
+        if (screen == null) {
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        PointF target = new PointF(screen.x + dxDp * density, screen.y + dyDp * density);
+        GeoPoint nudged = mapHost.unproject(target);
+        if (nudged == null) {
+            return;
+        }
+        draftEditor.moveSelected(CampusGeo.toDesign(nudged, CampusRoute.CUSTOM_METERS_PER_UNIT));
+        refreshDrawState();
+    }
+
+    /** 一次刷新绘制态：重画底图节点并更新顶部横幅与选中态按钮。 */
+    private void refreshDrawState() {
+        renderMapDraft();
+        updateDrawBanner();
     }
 
     /** 请求把镜头框住当前路线；地图或页面还没就绪时，等就绪回调再取景。 */
@@ -2360,8 +2534,9 @@ public final class CampusRunActivity extends AppCompatActivity {
         sheet.dismiss();
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.campus_route_edit_title) + " · " + candidate.name())
-                .setItems(new CharSequence[]{
-                        getString(R.string.campus_route_edit_rename),
+                .setItems(candidate.isTrack()
+                        ? new CharSequence[]{getString(R.string.campus_route_edit_rename)}
+                        : new CharSequence[]{getString(R.string.campus_route_edit_rename),
                         getString(R.string.campus_route_edit_redraw)}, (dialog, which) -> {
                     if (which == 0) {
                         promptRenameRoute(candidate);
@@ -2528,12 +2703,14 @@ public final class CampusRunActivity extends AppCompatActivity {
         drawMode = true;
         showResult = false;
         resultRequested = false;
-        draftPoints.clear();
         if (restoredPoints != null && !restoredPoints.isEmpty()) {
-            draftPoints.addAll(restoredPoints);
+            draftEditor.load(restoredPoints);
         } else if (editTarget != null) {
-            draftPoints.addAll(editTarget.waypointsForSave());
+            draftEditor.load(editTarget.waypointsForSave());
+        } else {
+            draftEditor.clear();
         }
+        pendingNodeOp = OP_NONE;
         binding.drawBar.setVisibility(View.VISIBLE);
         updateDrawBanner();
         renderedRoute = null;
@@ -2578,6 +2755,9 @@ public final class CampusRunActivity extends AppCompatActivity {
 
     /** 打开系统文件面板挑 GPX；绘制中和跑圈进行中都不打断现场。 */
     private void launchGpxPicker() {
+        if (gpxImporting) {
+            return;
+        }
         if (snapshot.isActive()) {
             toast(getString(R.string.campus_draw_stop_first));
             return;
@@ -2602,28 +2782,91 @@ public final class CampusRunActivity extends AppCompatActivity {
      * 会把 GPS 每秒一个点里的真实拐弯当成抖动削掉。
      */
     private void importGpxRoute(Uri uri) {
-        byte[] raw = readPickedFile(uri);
-        if (raw == null) {
-            toast(getString(R.string.campus_gpx_unreadable));
+        if (gpxImporting) {
             return;
         }
-        List<GeoPoint> track;
-        try {
-            track = GpxCodec.parse(new String(raw, StandardCharsets.UTF_8)).points();
-        } catch (InvalidRouteException e) {
-            toast(e.getMessage() == null ? getString(R.string.campus_gpx_unreadable) : e.getMessage());
+        gpxImporting = true;
+        final String routeId = RouteRepository.newRouteId();
+        final String defaultName = getString(R.string.campus_route_name_default,
+                customRoutes.size() + 1);
+        toast(getString(R.string.campus_gpx_reading));
+        // 8 MB GPX 的 DOM 解析与几千点抽稀不能压在主线程上。
+        gpxExecutor.execute(() -> {
+            CampusRoute candidate = null;
+            List<String> warnings = Collections.emptyList();
+            String failure = null;
+            byte[] raw = readPickedFile(uri);
+            if (raw == null) {
+                failure = "unreadable";
+            } else {
+                try {
+                    GpxCodec.ParseResult parsed =
+                            GpxCodec.parse(new String(raw, StandardCharsets.UTF_8));
+                    warnings = parsed.warnings();
+                    candidate = CampusRoute.fromTrack(routeId, defaultName, parsed.points());
+                    if (candidate == null) {
+                        failure = "too_few";
+                    }
+                } catch (InvalidRouteException error) {
+                    failure = error.getMessage();
+                } catch (RuntimeException error) {
+                    failure = "unreadable";
+                }
+            }
+            final CampusRoute result = candidate;
+            final List<String> parsedWarnings = warnings;
+            final String error = failure;
+            handler.post(() -> onGpxParsed(result, parsedWarnings, error));
+        });
+    }
+
+    private void onGpxParsed(@Nullable CampusRoute candidate, @NonNull List<String> warnings,
+                             @Nullable String failure) {
+        gpxImporting = false;
+        if (isFinishing() || isDestroyed()) {
             return;
         }
-        CampusRoute candidate = CampusRoute.fromTrack(RouteRepository.newRouteId(),
-                getString(R.string.campus_route_name_default, customRoutes.size() + 1), track);
-        if (candidate.lapMeters() < CUSTOM_MIN_METERS || candidate.lapMeters() > CUSTOM_MAX_METERS) {
+        if (candidate == null) {
+            if ("too_few".equals(failure)) {
+                toast(getString(R.string.campus_gpx_too_few));
+            } else if (failure == null || "unreadable".equals(failure)) {
+                toast(getString(R.string.campus_gpx_unreadable));
+            } else {
+                toast(failure);
+            }
+            return;
+        }
+        if (candidate.lapMeters() < CUSTOM_MIN_METERS
+                || candidate.lapMeters() > CUSTOM_MAX_METERS) {
             toast(getString(R.string.campus_gpx_rejected,
                     CampusFormat.lapMeters(candidate.lapMeters()),
                     CampusFormat.lapMeters(CUSTOM_MIN_METERS),
                     CampusFormat.lapMeters(CUSTOM_MAX_METERS)));
             return;
         }
-        promptImportName(candidate);
+        List<String> notes = new ArrayList<>();
+        if (candidate.closureMeters() > TRACK_CLOSURE_WARN_METERS) {
+            notes.add(getString(R.string.campus_gpx_closure_warning,
+                    CampusFormat.lapMeters(candidate.closureMeters())));
+        }
+        int shown = Math.min(5, warnings.size());
+        for (int i = 0; i < shown; i++) {
+            notes.add(warnings.get(i));
+        }
+        if (warnings.size() > shown) {
+            notes.add(getString(R.string.campus_gpx_warnings_more, warnings.size() - shown));
+        }
+        if (notes.isEmpty()) {
+            promptImportName(candidate);
+            return;
+        }
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.campus_gpx_warnings_title)
+                .setMessage(String.join("\n", notes))
+                .setPositiveButton(R.string.campus_gpx_warnings_continue,
+                        (dialog, which) -> promptImportName(candidate))
+                .setNegativeButton(R.string.campus_cancel, null)
+                .show();
     }
 
     /** 读到上限就当作读不到：轨迹文本文件远不到这个数，超了只会是选错了文件。 */
@@ -2689,8 +2932,10 @@ public final class CampusRunActivity extends AppCompatActivity {
     private void exitDrawMode() {
         drawMode = false;
         editingRouteId = null;
-        draftPoints.clear();
+        draftEditor.clear();
+        pendingNodeOp = OP_NONE;
         draftPreview.clear();
+        draftRingNodes = 0;
         draftLapMeters = 0d;
         binding.drawBar.setVisibility(View.GONE);
         renderedRoute = null;
@@ -2705,14 +2950,14 @@ public final class CampusRunActivity extends AppCompatActivity {
      * 空草稿仍然直接退出，不多问一句。
      */
     private void requestExitDrawMode() {
-        if (draftPoints.isEmpty()) {
+        if (draftEditor.size() == 0) {
             exitDrawMode();
             showRunScreen();
             return;
         }
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.campus_draw_discard_title)
-                .setMessage(getString(R.string.campus_draw_discard_message, draftPoints.size()))
+                .setMessage(getString(R.string.campus_draw_discard_message, draftEditor.size()))
                 .setPositiveButton(R.string.campus_draw_discard_confirm, (dialog, which) -> {
                     exitDrawMode();
                     showRunScreen();
@@ -2722,14 +2967,12 @@ public final class CampusRunActivity extends AppCompatActivity {
     }
 
     private void addDraftPoint(CampusPoint point) {
-        if (draftPoints.size() >= DRAFT_MAX) {
+        if (!draftEditor.addPoint(point, DRAFT_MAX)) {
             toast(getString(R.string.campus_draw_too_many));
             return;
         }
-        draftPoints.add(point);
         draftHaptic(HapticFeedbackConstants.CONTEXT_CLICK);
-        renderMapDraft();
-        updateDrawBanner();
+        refreshDrawState();
     }
 
     /**
@@ -2737,8 +2980,12 @@ public final class CampusRunActivity extends AppCompatActivity {
      * 屏幕上的跑线和完成后的跑线因此始终一致。
      */
     private void refreshDraftGeometry() {
-        draftPreview = CampusGeo.previewClosed(draftPoints);
-        draftLapMeters = CampusGeo.perimeterMeters(draftPreview, CampusRoute.CUSTOM_METERS_PER_UNIT);
+        List<CampusPoint> corrected = CampusGeo.autoCorrectClosed(draftEditor.points());
+        draftRingNodes = corrected.size();
+        draftPreview.clear();
+        draftPreview.addAll(CampusGeo.smoothClosed(corrected));
+        draftLapMeters = draftPreview.isEmpty() ? 0d
+                : CampusGeo.perimeterMeters(draftPreview, CampusRoute.CUSTOM_METERS_PER_UNIT);
     }
 
     /**
@@ -2753,11 +3000,26 @@ public final class CampusRunActivity extends AppCompatActivity {
     /** 绘制横幅：节点数 + 实时圈长 + 下一步该做什么，阈值与「完成」用的是同一套常量。 */
     private void updateDrawBanner() {
         refreshDraftGeometry();
-        RouteDraftStatus status = RouteDraftStatus.evaluate(draftPreview.size(), draftLapMeters,
+        int selected = draftEditor.selectedIndex();
+        binding.rowDrawNodeOps.setVisibility(selected >= 0 ? View.VISIBLE : View.GONE);
+        if (draftRingNodes <= 0) {
+            binding.textDrawBanner.setText(R.string.campus_draw_banner);
+            return;
+        }
+        RouteDraftStatus status = RouteDraftStatus.evaluate(draftRingNodes, draftLapMeters,
                 DRAFT_MIN, CUSTOM_MIN_METERS, CUSTOM_MAX_METERS);
-        StringBuilder text = new StringBuilder(getString(editingRouteId == null
-                ? R.string.campus_draw_nodes : R.string.campus_draw_nodes_edit, draftPoints.size()));
-        if (!draftPreview.isEmpty()) {
+        String base;
+        if (pendingNodeOp == OP_INSERT) {
+            base = getString(R.string.campus_draw_insert_pending);
+        } else if (selected >= 0) {
+            base = getString(R.string.campus_draw_selected, selected + 1);
+        } else {
+            base = getString(editingRouteId == null
+                    ? R.string.campus_draw_nodes : R.string.campus_draw_nodes_edit,
+                    draftEditor.size());
+        }
+        StringBuilder text = new StringBuilder(base);
+        if (Double.isFinite(draftLapMeters) && draftLapMeters > 0d) {
             text.append(" · ").append(getString(R.string.campus_draw_lap,
                     CampusFormat.lapMeters(draftLapMeters)));
         }
@@ -2767,11 +3029,13 @@ public final class CampusRunActivity extends AppCompatActivity {
                 hint = "";
                 break;
             case NEED_MORE_NODES:
-                hint = getString(R.string.campus_draw_need_more, DRAFT_MIN - draftPreview.size());
+                hint = getString(R.string.campus_draw_need_more, DRAFT_MIN - draftRingNodes);
                 break;
             case TOO_SHORT:
-                hint = getString(R.string.campus_draw_still_short, CampusFormat.lapMeters(
-                        RouteDraftStatus.metersShortOf(draftLapMeters, CUSTOM_MIN_METERS)));
+                hint = Double.isFinite(draftLapMeters)
+                        ? getString(R.string.campus_draw_still_short, CampusFormat.lapMeters(
+                        RouteDraftStatus.metersShortOf(draftLapMeters, CUSTOM_MIN_METERS)))
+                        : getString(R.string.campus_draw_bad_geometry);
                 break;
             case TOO_LONG:
                 hint = getString(R.string.campus_draw_over_long, CampusFormat.lapMeters(
@@ -2788,7 +3052,7 @@ public final class CampusRunActivity extends AppCompatActivity {
     }
 
     private void finishDrawMode() {
-        if (draftPoints.size() < DRAFT_MIN) {
+        if (draftEditor.size() < DRAFT_MIN) {
             toast(getString(R.string.campus_draw_too_few));
             return;
         }
@@ -2801,7 +3065,11 @@ public final class CampusRunActivity extends AppCompatActivity {
         } else {
             suggestedName = getString(R.string.campus_route_name_default, customRoutes.size() + 1);
         }
-        CampusRoute candidate = CampusRoute.custom(id, suggestedName, new ArrayList<>(draftPoints));
+        CampusRoute candidate = CampusRoute.custom(id, suggestedName, new ArrayList<>(draftEditor.points()));
+        if (candidate.waypointsForSave().size() < DRAFT_MIN) {
+            toast(getString(R.string.campus_draw_too_few));
+            return;
+        }
         if (candidate.lapMeters() < CUSTOM_MIN_METERS) {
             toast(getString(R.string.campus_draw_too_short));
             return;
@@ -2907,6 +3175,7 @@ public final class CampusRunActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        gpxExecutor.shutdownNow();
         if (readinessDialog != null) readinessDialog.dismiss();
         naturalRunning = false;
         handler.removeCallbacks(naturalTicker);
@@ -2933,7 +3202,7 @@ public final class CampusRunActivity extends AppCompatActivity {
         outState.putInt(STATE_DRAFT_LAPS, laps);
         // 绘制中的草稿也要带走：转屏后接着画，而不是二十几个点全丢。
         if (drawMode) {
-            outState.putString(STATE_DRAFT_POINTS, CampusRouteCodec.encodePoints(draftPoints));
+            outState.putString(STATE_DRAFT_POINTS, CampusRouteCodec.encodePoints(draftEditor.points()));
             outState.putString(STATE_DRAFT_EDITING_ID, editingRouteId);
         }
         // 计划存在就要存：通知权限的申请可能正夹在「点开始」与面板之间，那时对话框还没建。

@@ -216,7 +216,9 @@
                 android:layout_marginHorizontal="@dimen/space_md"
                 android:layout_marginTop="@dimen/space_8xl"
                 android:background="@drawable/bg_campus_draw_bar"
+                android:clickable="true"
                 android:elevation="@dimen/elevation_low"
+                android:focusable="false"
                 android:orientation="vertical"
                 android:paddingHorizontal="@dimen/space_xl"
                 android:paddingVertical="@dimen/space_md"
@@ -270,6 +272,96 @@
                         app:backgroundTint="@color/campus_mint"
                         app:cornerRadius="@dimen/radius_card" />
                 </LinearLayout>
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fillViewport="true"
+                    android:overScrollMode="never"
+                    android:scrollbars="none">
+                    <LinearLayout
+                        android:id="@+id/rowDrawNodeOps"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone">
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonNudgeLeft"
+                            style="@style/Widget.Unloop.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/touch_min"
+                            android:contentDescription="@string/campus_draw_nudge_left_desc"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="@dimen/touch_min"
+                            android:paddingHorizontal="0dp"
+                            android:text="@string/campus_draw_nudge_left"
+                            android:textSize="@dimen/text_title" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonNudgeUp"
+                            style="@style/Widget.Unloop.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/touch_min"
+                            android:contentDescription="@string/campus_draw_nudge_up_desc"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="@dimen/touch_min"
+                            android:paddingHorizontal="0dp"
+                            android:text="@string/campus_draw_nudge_up"
+                            android:textSize="@dimen/text_title" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonNudgeDown"
+                            style="@style/Widget.Unloop.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/touch_min"
+                            android:contentDescription="@string/campus_draw_nudge_down_desc"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="@dimen/touch_min"
+                            android:paddingHorizontal="0dp"
+                            android:text="@string/campus_draw_nudge_down"
+                            android:textSize="@dimen/text_title" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonNudgeRight"
+                            style="@style/Widget.Unloop.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/touch_min"
+                            android:contentDescription="@string/campus_draw_nudge_right_desc"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="@dimen/touch_min"
+                            android:paddingHorizontal="0dp"
+                            android:text="@string/campus_draw_nudge_right"
+                            android:textSize="@dimen/text_title" />
+                        <Space
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonDrawDelete"
+                            style="@style/Widget.Unloop.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/touch_min"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="@dimen/touch_min"
+                            android:paddingHorizontal="@dimen/space_xs"
+                            android:text="@string/campus_draw_delete"
+                            android:textColor="@color/campus_danger"
+                            android:textSize="@dimen/text_label" />
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/buttonDrawInsert"
+                            style="@style/Widget.Unloop.TextButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="@dimen/touch_min"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="@dimen/touch_min"
+                            android:paddingHorizontal="@dimen/space_xs"
+                            android:text="@string/campus_draw_insert"
+                            android:textSize="@dimen/text_label" />
+                    </LinearLayout>
+                </HorizontalScrollView>
             </LinearLayout>
             <TextView
                 android:id="@+id/textMapStatus"

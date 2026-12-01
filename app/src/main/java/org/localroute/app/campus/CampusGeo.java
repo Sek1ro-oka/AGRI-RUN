@@ -322,13 +322,15 @@ public final class CampusGeo {
         if (n <= maxPoints || maxPoints < 2) {
             return n == 0 ? new ArrayList<>() : new ArrayList<>(points);
         }
-        int stride = (n + maxPoints - 1) / maxPoints;
-        List<CampusPoint> result = new ArrayList<>(maxPoints + 1);
-        for (int i = 0; i < n; i += stride) {
-            result.add(points.get(i));
-        }
-        if ((n - 1) % stride != 0) {
-            result.add(points.get(n - 1));
+        List<CampusPoint> result = new ArrayList<>(maxPoints);
+        int lastIndex = -1;
+        for (int i = 0; i < maxPoints; i++) {
+            int index = (int) Math.round(i * (n - 1d) / (maxPoints - 1d));
+            if (index <= lastIndex) {
+                continue;
+            }
+            result.add(points.get(index));
+            lastIndex = index;
         }
         return result;
     }

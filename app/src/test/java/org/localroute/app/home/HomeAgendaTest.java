@@ -104,7 +104,7 @@ public class HomeAgendaTest {
     @Test public void movedClassFollowsTheAdjustment() {
         List<TimetableCourse> list = courses(course("a", 3, 1, 2));
         List<DayAdjustment> adjustments = Collections.singletonList(
-                DayAdjustment.move(WEDNESDAY, "a", 4, 5, 6));
+                DayAdjustment.move(WEDNESDAY, "a", 4, 6, 7));
 
         HomeAgenda.Day origin = day(list, WEDNESDAY, WEDNESDAY, 8 * 60, adjustments);
         HomeAgenda.Day target = day(list, THURSDAY, WEDNESDAY, 8 * 60, adjustments);
@@ -114,7 +114,7 @@ public class HomeAgendaTest {
         assertEquals("13:30", target.items().get(0).timeLabel());
     }
 
-    /** 冬令时默认 4+4+4=12 节；第 13 节起的课没有钟点，和小组件、课前提醒一样跳过。 */
+    /** 冬令时默认 5+4+3=12 节；第 13 节起的课没有钟点，和小组件、课前提醒一样跳过。 */
     @Test public void classBeyondSchedulePeriodsIsSkipped() {
         HomeAgenda.Day result = day(courses(course("a", 3, 13, 15)), WEDNESDAY, WEDNESDAY,
                 8 * 60, Collections.emptyList());
@@ -123,7 +123,7 @@ public class HomeAgendaTest {
         assertEquals(0, result.courseCount());
     }
 
-    /** 末节超出作息时钳到最后一节：21:45 下课，21:50 就该判已结束（不钳的话会算成进行中）。 */
+    /** 末节超出作息时钳到最后一节：20:55 下课，21:50 就该判已结束（不钳的话会算成进行中）。 */
     @Test public void endPeriodIsClampedToScheduleTotal() {
         HomeAgenda.Day result = day(courses(course("a", 3, 11, 15)), WEDNESDAY, WEDNESDAY,
                 21 * 60 + 50, Collections.emptyList());

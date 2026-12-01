@@ -1,5 +1,8 @@
 package org.localroute.app.campus;
 
+import androidx.annotation.Nullable;
+
+import org.localroute.core.GeoMath;
 import org.localroute.core.GeoPoint;
 
 import java.util.ArrayList;
@@ -75,6 +78,7 @@ public final class CampusRoute {
      * @param track 轨迹点；换算成设计坐标后按 {@link #TRACK_SIMPLIFY_UNITS} 抽稀，
      *              仍太密则等间隔收窄到 {@link #TRACK_MAX_POINTS} 个以内
      */
+    @Nullable
     public static CampusRoute fromTrack(String id, String name, List<GeoPoint> track) {
         List<CampusPoint> design = new ArrayList<>();
         if (track != null) {
@@ -86,6 +90,11 @@ public final class CampusRoute {
         }
         List<CampusPoint> simplified = CampusGeo.decimate(
                 CampusGeo.simplify(design, TRACK_SIMPLIFY_UNITS), TRACK_MAX_POINTS);
+        if (simplified.size() < 3) {
+            // 少于 3 个点的轨迹无法保存：CampusRouteCodec 只接受 >=3 个航点，
+            // 否则导入后看起来成功，重启就会消失。
+            return null;
+        }
         return raw(id, name, simplified);
     }
 
@@ -130,6 +139,17 @@ public final class CampusRoute {
     /** 未叠加路径浮动时的单圈长度（米）。 */
     public double lapMeters() {
         return lapMeters;
+    }
+
+    /** 首尾点相距多少米：跑圈按闭环运行，开放轨迹导入时会补一条直线返回起点。 */
+    public double closureMeters() {
+        int n = points.size();
+        if (n < 2) {
+            return 0d;
+        }
+        return GeoMath.distanceMeters(
+                CampusGeo.toGeo(points.get(0), metersPerUnit),
+                CampusGeo.toGeo(points.get(n - 1), metersPerUnit));
     }
 
     public List<CampusPoint> points() {

@@ -9,6 +9,8 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -75,7 +77,7 @@ public class CampusTrackImportTest {
         }
         List<CampusPoint> thinned = CampusGeo.decimate(many, 400);
 
-        assertTrue(thinned.size() <= 401);
+        assertEquals(400, thinned.size());
         assertEquals(0d, thinned.get(0).x, 1e-9d);
         assertEquals(999d, thinned.get(thinned.size() - 1).x, 1e-9d);
         assertEquals(many.size(), CampusGeo.decimate(many, many.size()).size());
@@ -108,8 +110,32 @@ public class CampusTrackImportTest {
         }
         CampusRoute track = CampusRoute.fromTrack("track-big", "密轨迹", huge);
 
-        assertTrue(track.points().size() <= CampusRoute.TRACK_MAX_POINTS + 1);
+        assertTrue(track.points().size() <= CampusRoute.TRACK_MAX_POINTS);
         assertTrue(track.lapMeters() > 0d);
+    }
+
+    @Test
+    public void tooFewOrTooStraightTrackIsRejected() {
+        assertNull(CampusRoute.fromTrack("two", "两点",
+                toGeo(Arrays.asList(new CampusPoint(0, 0), new CampusPoint(100, 0)))));
+        assertNull(CampusRoute.fromTrack("straight", "共线",
+                toGeo(Arrays.asList(new CampusPoint(0, 0), new CampusPoint(50, 0),
+                        new CampusPoint(100, 0)))));
+    }
+
+    @Test
+    public void closureMetersReportsOpenGap() {
+        CampusRoute open = CampusRoute.fromTrack("open", "开放",
+                toGeo(Arrays.asList(new CampusPoint(0, 0), new CampusPoint(100, 0),
+                        new CampusPoint(0, 50))));
+        assertNotNull(open);
+        assertEquals(45d, open.closureMeters(), 0.2d);
+
+        List<GeoPoint> closed = toGeo(denseRectangle());
+        closed.add(closed.get(0));
+        CampusRoute loop = CampusRoute.fromTrack("loop", "闭环", closed);
+        assertNotNull(loop);
+        assertEquals(0d, loop.closureMeters(), 1e-6d);
     }
 
     @Test
