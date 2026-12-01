@@ -40,6 +40,14 @@
     -->
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
 
+    <!-- 解析当前默认 Home，判断是否 MIUI 桌面；第三方桌面不应套用小米引导。 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
     <application
         android:name=".UnloopApplication"
         android:allowBackup="false"
