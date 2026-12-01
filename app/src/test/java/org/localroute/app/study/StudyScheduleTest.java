@@ -209,6 +209,22 @@ public class StudyScheduleTest {
         assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_EVENING));
     }
 
+    /** 新版序列化必须带上布局标记：4/4/4 回读后不能被当成旧默认再迁移。 */
+    @Test
+    public void encodedFourPeriodLayoutCarriesMarkerAndDecodesUnchanged() {
+        StudySchedule fourPeriods = StudySchedule.winterDefault()
+                .withPeriodCount(StudySchedule.SEGMENT_MORNING, 4)
+                .withPeriodCount(StudySchedule.SEGMENT_AFTERNOON, 4)
+                .withPeriodCount(StudySchedule.SEGMENT_EVENING, 4);
+        String encoded = fourPeriods.encode();
+        assertTrue(encoded.contains("\"layout\":2"));
+        StudySchedule decoded = StudySchedule.decode(encoded, StudySchedule.SEASON_WINTER);
+        assertNotNull(decoded);
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_MORNING));
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_AFTERNOON));
+        assertEquals(4, decoded.periodCount(StudySchedule.SEGMENT_EVENING));
+    }
+
     /** 更老的配置没有 breakLong：整份仍是默认时也要完成迁移。 */
     @Test
     public void legacyDefaultWithoutLongBreakMigratesToFiveFourThree() {

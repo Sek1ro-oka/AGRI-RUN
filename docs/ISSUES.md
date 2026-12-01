@@ -497,7 +497,7 @@ A 预设路线预览与选择后地图展示、B 精确输入、C 地图主页�
 | 位置 | 内容 |
 | --- | --- |
 | `study/ReminderCenter`（新） | 纯 Java 的一张总表：五类事项（课前提醒、作业截止提醒、调课与节假日、作息换季、版本更新），输入是各功能**已经算好**的开关与下一次时间，输出按「有下一次钟点的最前、其余按固定次序」排好，并给每一项判一个 `Status`（`OFF` / `WILL_FIRE` / `NOTHING_PENDING` / `SCHEDULE_AHEAD` / `WILL_CHANGE` / `PINNED_SEASON` / `MANUAL_ONLY`）。中心不排闹钟、不改任何设置，展示一次不产生副作用。时间文案自己拼（`11月25日 07:50`、跨年补年份），因为各 ROM 的中文 `DateTimeFormatter` 有的会写成「上午7:50」 |
-| `study/StudySchedule.nextSeasonChange`（新） | 下一次「按月推断」翻面的日期：5 月 1 日进夏令时、11 月 1 日回冬令时，跨年也算对；用户手动钉过作息则返回 {@code null}——它不会自己变，报个日期反而是骗人 |
+| `study/StudySchedule.nextSeasonChange`（新） | 下一次「按日期推断」翻面的日期：5 月 1 日进夏令时、10 月 8 日（10 月 7 日 24:00）回冬令时，跨年也算对；用户手动钉过作息则返回 {@code null}——它不会自己变，报个日期反而是骗人 |
 | `study/StudyTimetableStore.seasonChosenManually`（新） | 上面那条判断需要的原始事实：偏好里到底存没存过季节选择（`loadSeason` 会把没存过时返回推断值，区分不出来） |
 | `study/TimetableDay.nextAhead`（新） | 今天及以后最近的一条例外（含今天，今天的调课今天就得知道）；过期的不进中心 |
 | `ui/AppSettingsActivity` + 布局 | 通用段课表小组件下面加「提醒中心」行：副标题直接给结论（「2 项会主动通知 · 1 项已排到下一次」，一项都没有就写「目前没有会主动通知的提醒」）。点开是一段逐项列表，每行「事项：状态」；两个出口——「系统通知设置」直达本应用的通知页（`ACTION_APP_NOTIFICATION_SETTINGS`，不认则退回应用详情页，再不行说一句实话）与「课表与作业提醒设置」跳到课表设置页 |

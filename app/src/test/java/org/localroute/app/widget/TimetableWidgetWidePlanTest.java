@@ -152,11 +152,11 @@ public class TimetableWidgetWidePlanTest {
     public void rowsAndHiddenCountsFollowTheLimit() {
         TimetableWidgetWidePlan plan = plan(Arrays.asList(
                 course("一", "A101", TODAY, 3, 4),
-                course("二", "A102", TODAY, 5, 6),
-                course("三", "A103", TODAY, 7, 8),
+                course("二", "A102", TODAY, 6, 7),
+                course("三", "A103", TODAY, 8, 9),
                 course("四", "B101", TODAY.plusDays(1), 1, 2),
                 course("五", "B102", TODAY.plusDays(1), 3, 4),
-                course("六", "B103", TODAY.plusDays(1), 5, 6)), TODAY, 9 * 60);
+                course("六", "B103", TODAY.plusDays(1), 6, 7)), TODAY, 9 * 60);
 
         assertEquals(2, plan.todayRows(2).size());
         assertEquals(1, plan.todayHidden(2));

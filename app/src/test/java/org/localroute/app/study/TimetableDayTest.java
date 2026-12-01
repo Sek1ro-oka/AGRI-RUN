@@ -104,7 +104,7 @@ public class TimetableDayTest {
     @Test
     public void cancelDropsOnlyThatCourse() {
         List<TimetableCourse> all = courses(course("a", 3, 1, 2, "1-20"),
-                course("b", 3, 5, 6, "1-20"));
+                course("b", 3, 6, 7, "1-20"));
         assertEquals("b", ids(TimetableDay.classesOn(all, WEDNESDAY, MONDAY, TOTAL_WEEKS,
                 adjustments(DayAdjustment.cancel(WEDNESDAY, "a")))));
     }
@@ -172,7 +172,7 @@ public class TimetableDayTest {
     @Test
     public void withoutSemesterStartWeekdayFilterAndCancelsStillWork() {
         List<TimetableCourse> all = courses(course("a", 3, 1, 2, "1-20"),
-                course("b", 3, 5, 6, "1-20"));
+                course("b", 3, 6, 7, "1-20"));
         List<DayAdjustment> items = adjustments(DayAdjustment.cancel(WEDNESDAY, "a"));
         assertEquals("b", ids(TimetableDay.classesOn(all, WEDNESDAY, null, TOTAL_WEEKS, items)));
     }

@@ -267,6 +267,8 @@ public final class StudyTimetableStore {
                 preferences.edit()
                         .putString(keyForSeason(season), stored.encode())
                         .apply();
+                // 迁移可能改变节次钟点：重排一次课前提醒，避免升级后旧闹钟按旧作息响。
+                ClassReminderScheduler.update(context);
             }
             return stored;
         }
@@ -286,7 +288,8 @@ public final class StudyTimetableStore {
     /**
      * 旧版只存了每节课分钟数：套用该季默认起点，保留原节长；若节长过大导致时段
      * 重叠（如 120 分钟撑爆上午），回退到该季默认作息，至少保证课表可用。
-     * 5 节排不下但旧版 4 节排得下时，保留旧布局与用户的节长，不悄悄改回 45 分钟。
+     * 5 节排不下但旧版 4 节排得下时，保留旧布局与用户的节长，不悄悄改回 45 分钟；
+     * 两种布局都排不下（如 75 分钟）时仍回退本季默认。
      */
     @NonNull
     static StudySchedule migrateLegacy(int season, int legacyMinutes) {
