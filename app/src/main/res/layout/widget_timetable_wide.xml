@@ -17,6 +17,7 @@
     tools:ignore="SmallSp,NestedWeights,DisableBaselineAlignment">
 
     <LinearLayout
+        android:id="@+id/widgetWideHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:baselineAligned="false"

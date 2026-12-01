@@ -19,7 +19,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 桌面小组件「今天有什么课、下一节还有多久」的用例。
+ * 课程表 2×2 卡片的状态与数据用例。
  *
  * <p>日期一律按「TODAY 所在周的周一」推算开学日期，用例不依赖今天真的是星期几。
  */
@@ -63,7 +63,6 @@ public class TimetableWidgetPlanTest {
         assertEquals(TimetableWidgetPlan.Status.NOT_IMPORTED, plan.status());
         assertTrue(plan.todaySlots().isEmpty());
         assertNull(plan.next());
-        assertEquals(-1, plan.minutesToNext());
     }
 
     @Test
@@ -72,15 +71,15 @@ public class TimetableWidgetPlanTest {
                 course("下午课", "一教101", 6, 7, "1-16"),
                 course("上午课", "三教301", 1, 2, "1-16")), SEMESTER_START, at(7, 0));
         assertEquals(TimetableWidgetPlan.Status.UPCOMING, plan.status());
-        List<TimetableWidgetPlan.Slot> rows = plan.rows(4);
-        assertEquals(2, rows.size());
-        assertEquals("上午课", rows.get(0).course().name());
-        assertEquals("08:00-09:35", rows.get(0).timeLabel());
-        assertEquals("13:30-15:05", rows.get(1).timeLabel());
+        List<TimetableWidgetPlan.Slot> slots = plan.todaySlots();
+        assertEquals(2, slots.size());
+        assertEquals("上午课", slots.get(0).course().name());
+        assertEquals("08:00-09:35", slots.get(0).timeLabel());
+        assertEquals("13:30-15:05", slots.get(1).timeLabel());
     }
 
     @Test
-    public void inClassCountsDownRemainingMinutesAndStillShowsLaterClasses() {
+    public void inClassExposesCurrentAndNextClass() {
         // 冬令时第 3 节 09:50-10:35，第 6 节 13:30 起。
         TimetableWidgetPlan plan = plan(Arrays.asList(
                 course("第一节", "", 1, 2, "1-16"),
@@ -89,20 +88,17 @@ public class TimetableWidgetPlanTest {
         assertEquals(TimetableWidgetPlan.Status.IN_CLASS, plan.status());
         assertEquals(1, plan.currentIndex());
         assertEquals("第三节", plan.current().course().name());
-        assertEquals(25, plan.minutesRemaining());
         assertEquals("第六节", plan.next().course().name());
-        // 13:30 − 10:10。
-        assertEquals(200, plan.minutesToNext());
+        assertEquals(2, plan.todayRemaining());
     }
 
     @Test
-    public void waitingBeforeFirstClassReportsCountdownToIt() {
+    public void waitingBeforeFirstClassExposesNextCard() {
         TimetableWidgetPlan plan = plan(
                 Collections.singletonList(course("高等数学", "三教301", 1, 2, "1-16")),
                 SEMESTER_START, at(7, 40));
         assertEquals(TimetableWidgetPlan.Status.UPCOMING, plan.status());
-        assertEquals(20, plan.minutesToNext());
-        assertEquals(-1, plan.minutesRemaining());
+        assertEquals("高等数学", plan.next().course().name());
         assertNull(plan.current());
     }
 
@@ -116,8 +112,6 @@ public class TimetableWidgetPlanTest {
         assertEquals(TimetableWidgetPlan.Status.TODAY_DONE, plan.status());
         assertEquals(1, plan.todaySlots().size());
         assertEquals(LocalDate.of(2026, 11, 19), plan.next().day());
-        // 13:30 次日 − 20:00 当天 = 17 小时 30 分。
-        assertEquals(17 * 60 + 30, plan.minutesToNext());
     }
 
     @Test
@@ -129,7 +123,6 @@ public class TimetableWidgetPlanTest {
         assertEquals(TimetableWidgetPlan.Status.TODAY_CLEAR, plan.status());
         assertTrue(plan.todaySlots().isEmpty());
         assertEquals("后天的课", plan.next().course().name());
-        assertEquals(2 * 24 * 60 + 480 - 720, plan.minutesToNext());
     }
 
     @Test
@@ -183,27 +176,15 @@ public class TimetableWidgetPlanTest {
     }
 
     @Test
-    public void smallWidgetsPullTheCurrentClassIntoView() {
-        List<TimetableCourse> courses = Arrays.asList(
-                course("第一节", "", 1, 1, "1-16"),
-                course("第二节", "", 2, 2, "1-16"),
-                course("第三节", "", 3, 3, "1-16"));
-        // 第 3 节（09:50 起）正在进行，两行的小组件装不下第 6 行位置，把它提到最前。
-        TimetableWidgetPlan tiny = plan(courses, SEMESTER_START, at(10, 10));
-        assertEquals(2, tiny.currentIndex());
-        assertEquals("第三节", tiny.rows(2).get(0).course().name());
-        assertEquals(2, tiny.rows(2).size());
-        // 放得下时保持时间顺序，读起来才是课表。
-        assertEquals("第一节", tiny.rows(4).get(0).course().name());
-        assertTrue(tiny.rows(0).isEmpty());
-    }
-
-    @Test
-    public void rowBudgetFollowsWidgetHeightAndStaysInRange() {
-        assertEquals(TimetableWidgetPlan.MIN_ROWS, TimetableWidgetPlan.maxRows(110));
-        assertEquals(3, TimetableWidgetPlan.maxRows(135));
-        assertEquals(6, TimetableWidgetPlan.maxRows(200));
-        assertEquals(TimetableWidgetPlan.MAX_ROWS, TimetableWidgetPlan.maxRows(600));
+    public void cardCountFollowsHeightThreshold() {
+        assertEquals(TimetableWidgetPlan.DEFAULT_CARDS,
+                TimetableWidgetPlan.cardsForHeight(0));
+        assertEquals(1, TimetableWidgetPlan.cardsForHeight(110));
+        assertEquals(1, TimetableWidgetPlan.cardsForHeight(
+                TimetableWidgetPlan.TWO_CARD_MIN_HEIGHT_DP - 1));
+        assertEquals(2, TimetableWidgetPlan.cardsForHeight(
+                TimetableWidgetPlan.TWO_CARD_MIN_HEIGHT_DP));
+        assertEquals(2, TimetableWidgetPlan.cardsForHeight(300));
     }
 
     @Test
@@ -294,13 +275,4 @@ public class TimetableWidgetPlanTest {
         assertEquals("09:50-11:25", plan.next().timeLabel());
     }
 
-    @Test
-    public void durationWordsStayColloquial() {
-        assertEquals("不到 1 分钟", TimetableWidgetPlan.durationLabel(0));
-        assertEquals("25 分钟", TimetableWidgetPlan.durationLabel(25));
-        assertEquals("2 小时", TimetableWidgetPlan.durationLabel(120));
-        assertEquals("2 小时 15 分", TimetableWidgetPlan.durationLabel(135));
-        assertEquals("1 天", TimetableWidgetPlan.durationLabel(24 * 60));
-        assertEquals("1 天 1 小时", TimetableWidgetPlan.durationLabel(25 * 60));
-    }
 }

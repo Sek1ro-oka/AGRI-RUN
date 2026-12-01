@@ -19,6 +19,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.localroute.app.R;
+import org.localroute.app.study.DayAdjustment;
 import org.localroute.app.study.StudyTimetableStore;
 import org.localroute.app.study.TimetableCourse;
 
@@ -29,6 +30,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,21 +78,65 @@ public class TimetableWidgetRenderTest {
     @Test
     public void rendersAllStates() throws Exception {
         seedTodayAndTomorrow();
-        renderAndCapture("widget-2x2-upcoming-light", false, 2, 150, 150, 14 * 60);
-        renderAndCapture("widget-2x2-upcoming-dark", true, 2, 150, 150, 14 * 60);
-        renderAndCapture("widget-2x2-in-class-light", false, 2, 150, 150, 15 * 60 + 30);
-        renderAndCapture("widget-2x2-next-day-light", false, 2, 150, 150, 20 * 60);
-        renderAndCapture("widget-2x2-next-day-dark", true, 2, 150, 150, 20 * 60);
+        renderAndCapture("widget-2x2-upcoming-light", false,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, 14 * 60);
+        renderAndCapture("widget-2x2-upcoming-dark", true,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, 14 * 60);
+        renderAndCapture("widget-2x2-in-class-light", false,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, 15 * 60 + 30);
+        renderAndCapture("widget-2x2-next-day-light", false,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, 20 * 60);
+        renderAndCapture("widget-2x2-next-day-dark", true,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, 20 * 60);
+        renderAndCapture("widget-2x2-two-card-140", false,
+                TimetableWidgetPlan.cardsForHeight(140), 150, 140, 14 * 60);
+        renderAndCapture("widget-2x2-one-card-110", false,
+                TimetableWidgetPlan.cardsForHeight(110), 150, 110, 14 * 60);
 
         seedSemesterDone();
-        renderAndCapture("widget-2x2-semester-done-light", false, 2, 150, 150, 12 * 60);
+        renderAndCapture("widget-2x2-semester-done-light", false,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, 12 * 60);
+    }
+
+    @Test
+    public void rendersEmptyState() throws Exception {
+        renderAndCapture("widget-2x2-empty-light", false,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, 12 * 60);
+    }
+
+    @Test
+    public void rendersTodayClearAndHoliday() throws Exception {
+        LocalDate today = LocalDate.now();
+        seedTomorrowOnly(today);
+        renderAndCapture("widget-2x2-today-clear-light", false,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, today, 12 * 60);
+
+        StudyTimetableStore.saveAdjustments(context,
+                Collections.singletonList(DayAdjustment.holiday(today)));
+        renderAndCapture("widget-2x2-holiday-light", false,
+                TimetableWidgetPlan.cardsForHeight(150), 150, 150, today, 12 * 60);
+    }
+
+    private void seedTomorrowOnly(LocalDate today) {
+        StudyTimetableStore.saveSemesterStart(context, monday(today));
+        StudyTimetableStore.saveTotalWeeks(context, 20);
+        int tomorrowWeekday = today.plusDays(1).getDayOfWeek().getValue();
+        List<TimetableCourse> courses = new ArrayList<>();
+        add(courses, "计算机组成原理", "学10楼211", tomorrowWeekday, 1, 2);
+        StudyTimetableStore.saveCourses(context, courses);
+        StudyTimetableStore.saveAdjustments(context, Collections.emptyList());
     }
 
     private void renderAndCapture(String name, boolean dark, int cards, int widthDp, int heightDp,
                                   int nowMinutes) throws Exception {
+        renderAndCapture(name, dark, cards, widthDp, heightDp, TODAY, nowMinutes);
+    }
+
+    private void renderAndCapture(String name, boolean dark, int cards, int widthDp, int heightDp,
+                                  LocalDate today, int nowMinutes) throws Exception {
         Context renderContext = dark ? darkContext(context) : lightContext(context);
         RemoteViews views = TimetableWidgetProvider.buildViews(renderContext, cards, 1,
-                TODAY, nowMinutes);
+                today, nowMinutes);
         assertNotNull(views);
         FrameLayout parent = new FrameLayout(renderContext);
         View view = views.apply(renderContext, parent);

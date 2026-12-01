@@ -25,12 +25,12 @@ import java.util.List;
 /**
  * 课程表 4×2：左边今天未结束的课程，右边下一个有课日。
  *
- * <p>不用时间线与圆点，下一节用品牌浅绿卡片突出，其余课程用中性浅底；所有判断仍在
+ * <p>不使用旧版时间线/圆点，下一节用品牌浅绿卡片突出，其余课程用中性浅底；所有判断仍在
  * {@link TimetableWidgetWidePlan}，这里只负责翻译成 RemoteViews。
  */
 public final class TimetableWidgetWideProvider extends AppWidgetProvider {
 
-    /** 宿主要没上报高度时按 4×2 的两行展示。 */
+    /** 宿主没上报高度时按 4×2 的两行展示。 */
     private static final int DEFAULT_ROWS = 2;
 
     @Override
@@ -109,14 +109,20 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
                 R.layout.widget_timetable_wide);
         views.setOnClickPendingIntent(R.id.widgetWideRoot, openTimetable(context, appWidgetId));
         boolean empty = plan.notImported();
+        boolean semesterDone = plan.semesterDone();
+        boolean stateOnly = empty || semesterDone;
+        views.setViewVisibility(R.id.widgetWideHeader,
+                empty ? android.view.View.GONE : android.view.View.VISIBLE);
         views.setViewVisibility(R.id.widgetWideColumns,
-                empty ? android.view.View.GONE : android.view.View.VISIBLE);
+                stateOnly ? android.view.View.GONE : android.view.View.VISIBLE);
         views.setViewVisibility(R.id.widgetWideEmpty,
-                empty ? android.view.View.VISIBLE : android.view.View.GONE);
+                stateOnly ? android.view.View.VISIBLE : android.view.View.GONE);
         views.setViewVisibility(R.id.widgetWideFinished,
-                empty ? android.view.View.GONE : android.view.View.VISIBLE);
+                stateOnly ? android.view.View.GONE : android.view.View.VISIBLE);
         views.setViewVisibility(R.id.widgetWideOpen,
-                empty ? android.view.View.GONE : android.view.View.VISIBLE);
+                stateOnly ? android.view.View.GONE : android.view.View.VISIBLE);
+        views.setViewVisibility(R.id.widgetWideRemaining,
+                stateOnly ? android.view.View.GONE : android.view.View.VISIBLE);
         if (empty) {
             views.setTextViewText(R.id.widgetWideEmpty,
                     context.getString(R.string.widget_timetable_not_imported));
@@ -129,6 +135,12 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widgetWideWeek, context.getString(
                 R.string.widget_timetable_meta,
                 weekdayLabel(context, plan.today()), weekText(context, plan)));
+        if (semesterDone) {
+            views.setTextViewText(R.id.widgetWideEmpty,
+                    context.getString(R.string.widget_timetable_semester_done));
+            return views;
+        }
+
         bindRemaining(context, views, plan);
         bindToday(context, views, plan, maxRows);
         bindNextDay(context, views, plan, maxRows);
@@ -260,6 +272,9 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
     @NonNull
     private static String weekText(@NonNull Context context,
                                    @NonNull TimetableWidgetWidePlan plan) {
+        if (plan.semesterDone()) {
+            return context.getString(R.string.widget_timetable_week_ended);
+        }
         if (!plan.weekKnown()) {
             return context.getString(R.string.widget_timetable_week_unknown);
         }

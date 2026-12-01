@@ -30,8 +30,7 @@ import java.util.List;
  */
 public final class TimetableWidgetProvider extends AppWidgetProvider {
 
-    private static final int DEFAULT_CARDS = 2;
-    private static final int TWO_CARD_MIN_HEIGHT_DP = 140;
+
 
     @Override
     public void onReceive(@NonNull Context context, @NonNull Intent intent) {
@@ -90,10 +89,7 @@ public final class TimetableWidgetProvider extends AppWidgetProvider {
     private static int cardsFor(@Nullable Bundle options) {
         int heightDp = options == null ? 0
                 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        if (heightDp <= 0) {
-            return DEFAULT_CARDS;
-        }
-        return heightDp < TWO_CARD_MIN_HEIGHT_DP ? 1 : 2;
+        return TimetableWidgetPlan.cardsForHeight(heightDp);
     }
 
     /** 包内可见，供仪器测试直接渲染 RemoteViews。 */

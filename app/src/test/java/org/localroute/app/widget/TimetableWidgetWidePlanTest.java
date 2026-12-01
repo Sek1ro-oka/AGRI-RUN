@@ -18,7 +18,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/** 双日课表：今天只留未结束、下一个有课日跳过空日/周末/放假日。 */
+/** 课程表 4×2：今天只留未结束、下一个有课日跳过空日/周末/放假日。 */
 public class TimetableWidgetWidePlanTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 18); // 周三
@@ -149,7 +149,7 @@ public class TimetableWidgetWidePlanTest {
     }
 
     @Test
-    public void rowsAndHiddenCountsFollowTheLimit() {
+    public void rowsAndNextHiddenFollowTheLimit() {
         TimetableWidgetWidePlan plan = plan(Arrays.asList(
                 course("一", "A101", TODAY, 3, 4),
                 course("二", "A102", TODAY, 6, 7),
@@ -159,7 +159,6 @@ public class TimetableWidgetWidePlanTest {
                 course("六", "B103", TODAY.plusDays(1), 6, 7)), TODAY, 9 * 60);
 
         assertEquals(2, plan.todayRows(2).size());
-        assertEquals(1, plan.todayHidden(2));
         assertNotNull(plan.nextDay());
         assertEquals(1, plan.nextRows(plan.nextDay(), 1).size());
         assertEquals(2, plan.nextHidden(plan.nextDay(), 1));
@@ -170,6 +169,17 @@ public class TimetableWidgetWidePlanTest {
         assertEquals(1, TimetableWidgetWidePlan.maxRows(110));
         assertEquals(2, TimetableWidgetWidePlan.maxRows(180));
         assertEquals(2, TimetableWidgetWidePlan.maxRows(400));
+    }
+
+    @Test
+    public void semesterEndIsReported() {
+        TimetableWidgetWidePlan plan = plan(
+                Collections.singletonList(course("老课", "A101", TODAY, 1, 2)),
+                TODAY, AT_10, SEMESTER_START.minusWeeks(21), Collections.emptyList());
+
+        assertTrue(plan.semesterDone());
+        assertTrue(plan.todayUpcoming().isEmpty());
+        assertNull(plan.nextDay());
     }
 
     @Test
