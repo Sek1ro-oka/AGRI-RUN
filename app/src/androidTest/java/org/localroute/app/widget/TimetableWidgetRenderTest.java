@@ -101,6 +101,8 @@ public class TimetableWidgetRenderTest {
         assertHighlighted(finished, 0);
         renderAndCapture("widget-2x2-today-finished-dark", true,
                 TimetableWidgetPlan.rowsForHeight(150), 150, 150, 20 * 60);
+        renderAndCapture("widget-2x2-today-finished-110", false,
+                TimetableWidgetPlan.rowsForHeight(110), 150, 110, 20 * 60);
         renderAndCapture("widget-2x2-two-row-140", false,
                 TimetableWidgetPlan.rowsForHeight(140), 150, 140, 14 * 60);
         renderAndCapture("widget-2x2-one-row-110", false,
