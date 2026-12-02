@@ -1,49 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4×2 课程卡：时间 + 可选「下一节/正在上课」，课程名与地点。背景由代码按是否下一节切换。 -->
+<!-- 4×2 课程行：时间、课程名、地点；背景由代码按当前/下一节或下一有课日首节切换。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widgetWideRowCard"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
+    android:layout_height="0dp"
     android:layout_marginBottom="1dp"
+    android:layout_weight="1"
+    android:background="@drawable/bg_widget_course_neutral"
+    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="3dp"
+    android:paddingStart="4dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="2dp"
     tools:ignore="SmallSp,DisableBaselineAlignment">
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/widgetWideRowTime"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:baselineAligned="false"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/widgetWideRowTime"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/campus_muted"
-            android:textSize="7sp" />
-
-        <TextView
-            android:id="@+id/widgetWideRowBadge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:textColor="@color/campus_mint_dark"
-            android:textSize="7sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-    </LinearLayout>
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/campus_muted"
+        android:textSize="7sp" />
 
     <TextView
         android:id="@+id/widgetWideRowName"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="0dp"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"

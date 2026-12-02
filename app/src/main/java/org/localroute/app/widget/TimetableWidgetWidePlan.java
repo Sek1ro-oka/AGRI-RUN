@@ -16,11 +16,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 课程表 4×2 小组件的纯 Java 数据：今天未结束的课 + 下一个有课日。
+ * 课程表 4×2 小组件的纯 Java 数据：今天剩余课程 + 下一个有课日。
  *
- * <p>与 {@link TimetableWidgetPlan} 分开：2×2 回答「当前/下一节卡片」，本类回答
- * 「今天还剩什么、下一个上课日是谁」。今天已结束的课不占行，只给「已上 N 节」；
- * 右栏跳过无课日、周末和放假日，避免出现空栏。
+ * <p>左栏只保留当前/下一节及之后的课，已结束的课不再显示；右侧仍展示下一个有课日的
+ * 完整课程。高度不够时只截断后面的课，并显示「后面还有 N 节」。
  *
  * <p>课程仍由 {@link TimetableDay} 统一裁出，作息与调课复用同一套；纯 Java，可在 JVM 逐条断言。
  */
@@ -29,8 +28,8 @@ public final class TimetableWidgetWidePlan {
     /** 右栏向后找下一个有课日的范围。 */
     public static final int HORIZON_DAYS = 7;
     public static final int MIN_ROWS = 1;
-    public static final int MAX_ROWS = 2;
-    /** 日期头、状态行、底部说明与内边距大约占掉的 dp。 */
+    public static final int MAX_ROWS = 3;
+    /** 日期头、区块标题与内边距大约占掉的 dp。 */
     private static final int CHROME_DP = 58;
     /** 一张课程卡（时间、课程名、地点三行）约占的 dp。 */
     private static final int ROW_DP = 38;
@@ -117,12 +116,15 @@ public final class TimetableWidgetWidePlan {
     private final boolean todayClosed;
     private final int todayTotal;
     private final int todayFinished;
+    private final int nowMinutes;
+    private final List<Slot> todaySlots;
     private final List<Slot> todayUpcoming;
     private final Day nextDay;
 
     private TimetableWidgetWidePlan(boolean notImported, LocalDate today, int teachingWeek,
                                     boolean weekKnown, boolean semesterDone, boolean todayClosed,
-                                    int todayTotal, int todayFinished, List<Slot> todayUpcoming,
+                                    int todayTotal, int todayFinished, int nowMinutes,
+                                    List<Slot> todaySlots, List<Slot> todayUpcoming,
                                     @Nullable Day nextDay) {
         this.notImported = notImported;
         this.today = today;
@@ -132,6 +134,8 @@ public final class TimetableWidgetWidePlan {
         this.todayClosed = todayClosed;
         this.todayTotal = todayTotal;
         this.todayFinished = todayFinished;
+        this.nowMinutes = nowMinutes;
+        this.todaySlots = Collections.unmodifiableList(todaySlots);
         this.todayUpcoming = Collections.unmodifiableList(todayUpcoming);
         this.nextDay = nextDay;
     }
@@ -149,7 +153,7 @@ public final class TimetableWidgetWidePlan {
         boolean closed = TimetableDay.isClosed(today, adjustments);
         if (courses.isEmpty()) {
             return new TimetableWidgetWidePlan(true, today, week, weekKnown, false, closed,
-                    0, 0, Collections.emptyList(), null);
+                    0, 0, nowMinutes, Collections.emptyList(), Collections.emptyList(), null);
         }
         boolean semesterDone = semesterStart != null
                 && !today.isBefore(SemesterCalendar.mondayOf(semesterStart)
@@ -169,7 +173,7 @@ public final class TimetableWidgetWidePlan {
         Day next = semesterDone ? null
                 : nextClassDay(schedule, courses, semesterStart, totalWeeks, today, adjustments);
         return new TimetableWidgetWidePlan(false, today, week, weekKnown, semesterDone, closed,
-                allToday.size(), finished, upcoming, next);
+                allToday.size(), finished, nowMinutes, allToday, upcoming, next);
     }
 
     public boolean notImported() {
@@ -212,35 +216,47 @@ public final class TimetableWidgetWidePlan {
         return todayUpcoming;
     }
 
+    /** 今天有课但已经全部结束。 */
+    public boolean todayDone() {
+        return todayTotal > 0 && todayUpcoming.isEmpty();
+    }
+
+    /** 今天的完整课程，包含已经结束的，按时间顺序。 */
+    @NonNull public List<Slot> todaySlots() {
+        return todaySlots;
+    }
+
+    @Nullable public Slot currentToday() {
+        for (Slot slot : todaySlots) {
+            if (slot.live()) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
+    @Nullable public Slot nextToday() {
+        for (Slot slot : todaySlots) {
+            if (slot.startMinutes() > nowMinutes) {
+                return slot;
+            }
+        }
+        return null;
+    }
+
+    /** 今天要高亮的一节：正在上的优先，否则下一节；全上完时为 null。 */
+    @Nullable public Slot highlightedToday() {
+        Slot current = currentToday();
+        return current != null ? current : nextToday();
+    }
+
     /** 下一个有课日；{@link #HORIZON_DAYS} 天内没有则为 null。 */
     @Nullable public Day nextDay() {
         return nextDay;
     }
 
-    @NonNull
-    public List<Slot> todayRows(int limit) {
-        if (limit <= 0) {
-            return Collections.emptyList();
-        }
-        return Collections.unmodifiableList(
-                todayUpcoming.subList(0, Math.min(limit, todayUpcoming.size())));
-    }
-
-    @NonNull
-    public List<Slot> nextRows(@Nullable Day day, int limit) {
-        if (day == null || limit <= 0) {
-            return Collections.emptyList();
-        }
-        return Collections.unmodifiableList(
-                day.slots().subList(0, Math.min(limit, day.slots().size())));
-    }
-
-    public int nextHidden(@Nullable Day day, int limit) {
-        return day == null ? 0 : Math.max(0, day.total() - Math.max(0, limit));
-    }
-
     /**
-     * 组件高度换算成每栏最多几行。4×2/4×3 约两行，110dp 左右退化为一行；上下限收在 1～2。
+     * 组件高度换算成每栏最多几行。4×2/4×3 约两到三行，110dp 左右退化为一行；上下限收在 1～3。
      */
     public static int maxRows(int heightDp) {
         int rows = (heightDp - CHROME_DP) / ROW_DP;

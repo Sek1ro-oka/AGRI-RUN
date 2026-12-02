@@ -121,6 +121,7 @@ dependencies {
     implementation libs.androidx.appcompat
     implementation libs.androidx.lifecycle.viewmodel
     implementation libs.androidx.lifecycle.livedata
+    implementation libs.androidx.work.runtime
     implementation libs.google.material
     implementation libs.maplibre.android
     // 教务课表页面离线导入（另存的 HTML）用的宽容解析器。

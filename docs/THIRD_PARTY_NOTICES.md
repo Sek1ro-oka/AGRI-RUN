@@ -14,6 +14,7 @@
 | AndroidX AppCompat | 1.7.0 | Apache-2.0 | 基础 UI 兼容 | Google Maven |
 | jsoup（`org.jsoup:jsoup`） | 1.17.2 | MIT 或 Apache-2.0（双许可，本项目按 Apache-2.0 使用） | 解析用户另存的教务课表页 HTML | Maven Central；未修改其源码，许可全文见其仓库 [jhy/jsoup](https://github.com/jhy/jsoup) |
 | AndroidX Lifecycle（ViewModel / LiveData） | 2.8.7 | Apache-2.0 | 状态订阅 | Google Maven |
+| AndroidX WorkManager（`androidx.work:work-runtime`） | 2.12.0 | Apache-2.0 | 小组件 15 分钟兜底刷新 | Google Maven |
 | Material Components for Android | 1.12.0 | Apache-2.0 | Material 3 控件 | Google Maven |
 | JUnit 4 | 4.13.2 | Eclipse Public License 1.0 | 单元测试（不随 APK 分发） | Maven Central |
 | org.json（参考实现） | 20240303 | JSON License | 仅 JVM 单元测试，**不进入 APK** | Android 平台自带同名 API |

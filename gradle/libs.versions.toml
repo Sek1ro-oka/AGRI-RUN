@@ -5,6 +5,8 @@ agp = "8.9.2"
 appcompat = "1.7.0"
 material = "1.12.0"
 lifecycle = "2.8.7"
+# 小组件 15 分钟兜底刷新（WorkManager 周期任务最小间隔）
+work = "2.12.0"
 # 地图渲染器（MapLibre Native Android）
 maplibre = "13.7.1"
 # 教务页面离线导入用的 HTML 解析器（纯 Java、无传递依赖，见 docs/THIRD_PARTY_NOTICES.md）
@@ -23,6 +25,7 @@ jsonReference = "20240303"
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 androidx-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
 androidx-lifecycle-livedata = { module = "androidx.lifecycle:lifecycle-livedata", version.ref = "lifecycle" }
+androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
 google-material = { module = "com.google.android.material:material", version.ref = "material" }
 maplibre-android = { module = "org.maplibre.gl:android-sdk", version.ref = "maplibre" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }

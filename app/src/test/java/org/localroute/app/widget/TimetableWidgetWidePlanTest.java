@@ -18,7 +18,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/** 课程表 4×2：今天只留未结束、下一个有课日跳过空日/周末/放假日。 */
+/** 课程表 4×2：今天只列剩余课程，当前/下一节高亮；下一个有课日跳过空日/周末/放假日。 */
 public class TimetableWidgetWidePlanTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 11, 18); // 周三
@@ -62,20 +62,25 @@ public class TimetableWidgetWidePlanTest {
     }
 
     @Test
-    public void onlyUnfinishedCoursesTakeRows() {
+    public void upcomingRowsDropFinishedAndHighlightCurrent() {
         TimetableWidgetWidePlan plan = plan(Arrays.asList(
                 course("已结束", "A101", TODAY, 1, 2),
                 course("正在上", "B202", TODAY, 3, 4),
                 course("下午课", "C303", TODAY, 6, 7)), TODAY, AT_10);
 
         assertEquals(3, plan.todayTotal());
+        assertEquals(3, plan.todaySlots().size());
+        assertEquals("已结束", plan.todaySlots().get(0).course().name());
         assertEquals(1, plan.todayFinished());
         assertEquals(2, plan.todayUpcoming().size());
         assertEquals("正在上", plan.todayUpcoming().get(0).course().name());
-        assertTrue(plan.todayUpcoming().get(0).live());
-        assertFalse(plan.todayUpcoming().get(1).live());
-        assertEquals("09:50", plan.todayUpcoming().get(0).startLabel());
-        assertEquals("11:25", plan.todayUpcoming().get(0).endLabel());
+        assertEquals("下午课", plan.todayUpcoming().get(1).course().name());
+        assertEquals("正在上", plan.currentToday().course().name());
+        assertEquals("下午课", plan.nextToday().course().name());
+        assertEquals("正在上", plan.highlightedToday().course().name());
+        assertFalse(plan.todayDone());
+        assertEquals("09:50", plan.currentToday().startLabel());
+        assertEquals("11:25", plan.currentToday().endLabel());
     }
 
     @Test
@@ -130,6 +135,7 @@ public class TimetableWidgetWidePlanTest {
         assertEquals(1, plan.todayTotal());
         assertEquals(1, plan.todayFinished());
         assertTrue(plan.todayUpcoming().isEmpty());
+        assertTrue(plan.todayDone());
         assertNotNull(plan.nextDay());
         assertEquals(TODAY.plusDays(1), plan.nextDay().date());
     }
@@ -149,7 +155,7 @@ public class TimetableWidgetWidePlanTest {
     }
 
     @Test
-    public void rowsAndNextHiddenFollowTheLimit() {
+    public void upcomingRowsAndNextDayExposeAllRemainingClasses() {
         TimetableWidgetWidePlan plan = plan(Arrays.asList(
                 course("一", "A101", TODAY, 3, 4),
                 course("二", "A102", TODAY, 6, 7),
@@ -158,17 +164,16 @@ public class TimetableWidgetWidePlanTest {
                 course("五", "B102", TODAY.plusDays(1), 3, 4),
                 course("六", "B103", TODAY.plusDays(1), 6, 7)), TODAY, 9 * 60);
 
-        assertEquals(2, plan.todayRows(2).size());
+        assertEquals(3, plan.todayUpcoming().size());
         assertNotNull(plan.nextDay());
-        assertEquals(1, plan.nextRows(plan.nextDay(), 1).size());
-        assertEquals(2, plan.nextHidden(plan.nextDay(), 1));
+        assertEquals(3, plan.nextDay().slots().size());
     }
 
     @Test
     public void maxRowsFitsWideSizes() {
         assertEquals(1, TimetableWidgetWidePlan.maxRows(110));
-        assertEquals(2, TimetableWidgetWidePlan.maxRows(180));
-        assertEquals(2, TimetableWidgetWidePlan.maxRows(400));
+        assertEquals(3, TimetableWidgetWidePlan.maxRows(180));
+        assertEquals(3, TimetableWidgetWidePlan.maxRows(400));
     }
 
     @Test
@@ -191,7 +196,5 @@ public class TimetableWidgetWidePlanTest {
                 TODAY, 9 * 60);
 
         assertNull(plan.nextDay());
-        assertEquals(0, plan.nextRows(null, 2).size());
-        assertEquals(0, plan.nextHidden(null, 2));
     }
 }

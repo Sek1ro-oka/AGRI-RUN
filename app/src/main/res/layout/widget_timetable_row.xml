@@ -1,39 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 2×2 课程卡：状态/时间、课程名、地点（含下课时间由代码拼好）。 -->
+<!-- 2×2 紧凑课程行：名称 + 时间/地点，背景由代码按当前/下一节切换。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/widgetTimetableCardRoot"
+    android:id="@+id/widgetTimetableRowRoot"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginBottom="3dp"
+    android:layout_height="0dp"
+    android:layout_marginBottom="1dp"
+    android:layout_weight="1"
+    android:background="@drawable/bg_widget_course_neutral"
+    android:gravity="center_vertical"
     android:orientation="vertical"
-    android:padding="4dp"
+    android:paddingStart="4dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="2dp"
     tools:ignore="SmallSp,DisableBaselineAlignment">
 
     <TextView
-        android:id="@+id/widgetTimetableCardLabel"
+        android:id="@+id/widgetTimetableRowName"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/campus_mint_dark"
-        android:textSize="7sp"
-        android:textStyle="bold" />
-
-    <TextView
-        android:id="@+id/widgetTimetableCardName"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
         android:ellipsize="end"
         android:includeFontPadding="false"
         android:maxLines="1"
         android:textColor="@color/campus_ink"
-        android:textSize="12sp"
+        android:textSize="10sp"
         android:textStyle="bold" />
 
     <TextView
-        android:id="@+id/widgetTimetableCardMeta"
+        android:id="@+id/widgetTimetableRowMeta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="1dp"
