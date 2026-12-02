@@ -16,10 +16,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 课程表 4×2 小组件的纯 Java 数据：今天完整课程 + 下一个有课日。
+ * 课程表 4×2 小组件的纯 Java 数据：今天剩余课程 + 下一个有课日。
  *
- * <p>今天已结束的课程仍保留在列表里，上课/下课只改变当前节；高度不够时由 provider
- * 截取窗口并显示「另有 N 节」。右栏跳过无课日、周末和放假日，避免出现空栏。
+ * <p>左栏只保留当前/下一节及之后的课，已结束的课不再显示；右侧仍展示下一个有课日的
+ * 完整课程。高度不够时只截断后面的课，并显示「后面还有 N 节」。
  *
  * <p>课程仍由 {@link TimetableDay} 统一裁出，作息与调课复用同一套；纯 Java，可在 JVM 逐条断言。
  */
@@ -216,6 +216,11 @@ public final class TimetableWidgetWidePlan {
         return todayUpcoming;
     }
 
+    /** 今天有课但已经全部结束。 */
+    public boolean todayDone() {
+        return todayTotal > 0 && todayUpcoming.isEmpty();
+    }
+
     /** 今天的完整课程，包含已经结束的，按时间顺序。 */
     @NonNull public List<Slot> todaySlots() {
         return todaySlots;
@@ -250,34 +255,8 @@ public final class TimetableWidgetWidePlan {
         return nextDay;
     }
 
-    @NonNull
-    public List<Slot> todayRows(int limit) {
-        if (limit <= 0) {
-            return Collections.emptyList();
-        }
-        return Collections.unmodifiableList(
-                todaySlots.subList(0, Math.min(limit, todaySlots.size())));
-    }
-
-    public int todayHidden(int limit) {
-        return Math.max(0, todaySlots.size() - Math.max(0, limit));
-    }
-
-    @NonNull
-    public List<Slot> nextRows(@Nullable Day day, int limit) {
-        if (day == null || limit <= 0) {
-            return Collections.emptyList();
-        }
-        return Collections.unmodifiableList(
-                day.slots().subList(0, Math.min(limit, day.slots().size())));
-    }
-
-    public int nextHidden(@Nullable Day day, int limit) {
-        return day == null ? 0 : Math.max(0, day.total() - Math.max(0, limit));
-    }
-
     /**
-     * 组件高度换算成每栏最多几行。4×2/4×3 约两行，110dp 左右退化为一行；上下限收在 1～2。
+     * 组件高度换算成每栏最多几行。4×2/4×3 约两到三行，110dp 左右退化为一行；上下限收在 1～3。
      */
     public static int maxRows(int heightDp) {
         int rows = (heightDp - CHROME_DP) / ROW_DP;

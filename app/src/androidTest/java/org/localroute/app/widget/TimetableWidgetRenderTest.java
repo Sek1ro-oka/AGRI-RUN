@@ -10,7 +10,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.RemoteViews;
+import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
@@ -78,14 +80,25 @@ public class TimetableWidgetRenderTest {
     @Test
     public void rendersAllStates() throws Exception {
         seedTodayAndTomorrow();
-        renderAndCapture("widget-2x2-upcoming-light", false,
+        View upcoming = renderAndCapture("widget-2x2-upcoming-light", false,
                 TimetableWidgetPlan.rowsForHeight(150), 150, 150, 14 * 60);
+        assertStatus(upcoming, context.getString(R.string.widget_timetable_next_at, "15:20"));
+        assertRowNames(upcoming, "操作系统A", "食品营养学D");
+        assertHighlighted(upcoming, 0);
+
         renderAndCapture("widget-2x2-upcoming-dark", true,
                 TimetableWidgetPlan.rowsForHeight(150), 150, 150, 14 * 60);
-        renderAndCapture("widget-2x2-in-class-light", false,
+        View inClass = renderAndCapture("widget-2x2-in-class-light", false,
                 TimetableWidgetPlan.rowsForHeight(150), 150, 150, 15 * 60 + 30);
-        renderAndCapture("widget-2x2-today-finished-light", false,
+        assertStatus(inClass, context.getString(R.string.widget_timetable_in_class));
+        assertRowNames(inClass, "操作系统A", "食品营养学D");
+        assertHighlighted(inClass, 0);
+
+        View finished = renderAndCapture("widget-2x2-today-finished-light", false,
                 TimetableWidgetPlan.rowsForHeight(150), 150, 150, 20 * 60);
+        assertStatus(finished, context.getString(R.string.widget_timetable_today_done));
+        assertRowNames(finished, "计算机组成原理C", "概率论");
+        assertHighlighted(finished, 0);
         renderAndCapture("widget-2x2-today-finished-dark", true,
                 TimetableWidgetPlan.rowsForHeight(150), 150, 150, 20 * 60);
         renderAndCapture("widget-2x2-two-row-140", false,
@@ -107,21 +120,50 @@ public class TimetableWidgetRenderTest {
     @Test
     public void rendersOverflowRows() throws Exception {
         seedManyToday();
-        renderAndCapture("widget-2x2-overflow-light", false,
-                TimetableWidgetPlan.rowsForHeight(140), 150, 140, 14 * 60);
+        View view = renderAndCapture("widget-2x2-overflow-light", false,
+                TimetableWidgetPlan.rowsForHeight(140), 150, 140, 7 * 60);
+        assertRowNames(view, "高等数学", "大学英语");
+        TextView note = view.findViewById(R.id.widgetTimetableNote);
+        assertNotNull(note);
+        assertEquals(context.getString(R.string.widget_timetable_more_after, 3),
+                note.getText().toString());
+    }
+
+    @Test
+    public void rendersTodayDoneWithoutNextDay() throws Exception {
+        StudyTimetableStore.saveSemesterStart(context, monday(TODAY));
+        StudyTimetableStore.saveTotalWeeks(context, 20);
+        StudyTimetableStore.saveCourses(context, Collections.singletonList(
+                TimetableCourse.create("今日最后一节", "", "A101",
+                        TODAY.getDayOfWeek().getValue(), 1, 2, "1")));
+
+        View view = renderAndCapture("widget-2x2-today-done-no-next-light", false,
+                TimetableWidgetPlan.rowsForHeight(150), 150, 150, 20 * 60);
+        assertStatus(view, context.getString(R.string.widget_timetable_today_done));
+        TextView state = view.findViewById(R.id.widgetTimetableState);
+        assertNotNull(state);
+        assertEquals(View.VISIBLE, state.getVisibility());
+        assertEquals(context.getString(R.string.widget_timetable_next_none,
+                TimetableWidgetPlan.HORIZON_DAYS), state.getText().toString());
     }
 
     @Test
     public void rendersTodayClearAndHoliday() throws Exception {
         LocalDate today = LocalDate.now();
         seedTomorrowOnly(today);
-        renderAndCapture("widget-2x2-today-clear-light", false,
+        View clear = renderAndCapture("widget-2x2-today-clear-light", false,
                 TimetableWidgetPlan.rowsForHeight(150), 150, 150, today, 12 * 60);
+        assertStatus(clear, context.getString(R.string.widget_timetable_today_none));
+        assertRowNames(clear, "计算机组成原理");
+        assertHighlighted(clear, 0);
 
         StudyTimetableStore.saveAdjustments(context,
                 Collections.singletonList(DayAdjustment.holiday(today)));
-        renderAndCapture("widget-2x2-holiday-light", false,
+        View holiday = renderAndCapture("widget-2x2-holiday-light", false,
                 TimetableWidgetPlan.rowsForHeight(150), 150, 150, today, 12 * 60);
+        assertStatus(holiday, context.getString(R.string.widget_timetable_holiday));
+        assertRowNames(holiday, "计算机组成原理");
+        assertHighlighted(holiday, 0);
     }
 
     private void seedManyToday() {
@@ -147,12 +189,12 @@ public class TimetableWidgetRenderTest {
         StudyTimetableStore.saveAdjustments(context, Collections.emptyList());
     }
 
-    private void renderAndCapture(String name, boolean dark, int maxRows, int widthDp, int heightDp,
+    private View renderAndCapture(String name, boolean dark, int maxRows, int widthDp, int heightDp,
                                   int nowMinutes) throws Exception {
-        renderAndCapture(name, dark, maxRows, widthDp, heightDp, TODAY, nowMinutes);
+        return renderAndCapture(name, dark, maxRows, widthDp, heightDp, TODAY, nowMinutes);
     }
 
-    private void renderAndCapture(String name, boolean dark, int maxRows, int widthDp, int heightDp,
+    private View renderAndCapture(String name, boolean dark, int maxRows, int widthDp, int heightDp,
                                   LocalDate today, int nowMinutes) throws Exception {
         Context renderContext = dark ? darkContext(context) : lightContext(context);
         RemoteViews views = TimetableWidgetProvider.buildViews(renderContext, maxRows, 1,
@@ -191,6 +233,34 @@ public class TimetableWidgetRenderTest {
         shell("mkdir -p /sdcard/Download/agri-run-review");
         shell("cp " + new File(directory, name + ".png").getAbsolutePath()
                 + " /sdcard/Download/agri-run-review/" + name + ".png");
+        return view;
+    }
+
+    private static void assertStatus(View view, String expected) {
+        TextView status = view.findViewById(R.id.widgetTimetableStatus);
+        assertNotNull(status);
+        assertEquals(View.VISIBLE, status.getVisibility());
+        assertEquals(expected, status.getText().toString());
+    }
+
+    private static void assertRowNames(View view, String... expected) {
+        ViewGroup rows = view.findViewById(R.id.widgetTimetableRows);
+        assertNotNull(rows);
+        assertEquals(expected.length, rows.getChildCount());
+        for (int i = 0; i < expected.length; i++) {
+            TextView name = rows.getChildAt(i).findViewById(R.id.widgetTimetableRowName);
+            assertNotNull(name);
+            assertEquals(expected[i], name.getText().toString());
+        }
+    }
+
+    private static void assertHighlighted(View view, int index) {
+        ViewGroup rows = view.findViewById(R.id.widgetTimetableRows);
+        assertNotNull(rows);
+        TextView name = rows.getChildAt(index).findViewById(R.id.widgetTimetableRowName);
+        assertNotNull(name);
+        assertEquals(ContextCompat.getColor(view.getContext(), R.color.campus_mint_dark),
+                name.getCurrentTextColor());
     }
 
     private void seedTodayAndTomorrow() {

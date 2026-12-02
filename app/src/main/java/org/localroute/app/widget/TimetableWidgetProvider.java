@@ -24,10 +24,10 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * 课程表 2×2：今天的紧凑课程列表，当前/下一节只切换高亮。
+ * 课程表 2×2：今天的紧凑课程列表，只显示当前/下一节及之后的课。
  *
- * <p>课程行在刷新时按完整今天生成，不因上课/下课逐个删除；高度不足时保留高位课程并
- * 用「另有 N 节」说明。今天没有课时显示下一个有课日。
+ * <p>高度不足时只截断后面的课，并用「后面还有 N 节」说明。今天全部结束后切换到
+ * 下一个有课日；今天没有课时也展示下一个有课日，并高亮第一节。
  */
 public final class TimetableWidgetProvider extends AppWidgetProvider {
 
@@ -148,55 +148,61 @@ public final class TimetableWidgetProvider extends AppWidgetProvider {
             return views;
         }
 
-        boolean hasToday = !plan.todaySlots().isEmpty();
-        List<TimetableWidgetPlan.Slot> rows = hasToday
-                ? plan.todaySlots() : plan.nextDaySlots();
-        if (rows.isEmpty()) {
+        boolean hasToday = !plan.todayUpcoming().isEmpty();
+        List<TimetableWidgetPlan.Slot> rows;
+        TimetableWidgetPlan.Slot hot;
+        int limit;
+        if (hasToday) {
+            rows = plan.todayUpcoming();
+            hot = rows.get(0);
+            limit = Math.max(1, maxRows);
+            views.setViewVisibility(R.id.widgetTimetableStatus, android.view.View.VISIBLE);
+            if (plan.current() != null) {
+                views.setTextViewText(R.id.widgetTimetableStatus,
+                        context.getString(R.string.widget_timetable_in_class));
+            } else {
+                views.setTextViewText(R.id.widgetTimetableStatus,
+                        context.getString(R.string.widget_timetable_next_at, hot.startLabel()));
+            }
+        } else {
+            rows = plan.nextDaySlots();
+            if (rows.isEmpty()) {
+                views.setViewVisibility(R.id.widgetTimetableStatus, android.view.View.VISIBLE);
+                views.setTextViewText(R.id.widgetTimetableStatus, context.getString(
+                        plan.status() == TimetableWidgetPlan.Status.TODAY_DONE
+                                ? R.string.widget_timetable_today_done
+                                : plan.closedToday() ? R.string.widget_timetable_holiday
+                                : R.string.widget_timetable_today_none));
+                showState(context, views, R.string.widget_timetable_next_none,
+                        TimetableWidgetPlan.HORIZON_DAYS);
+                return views;
+            }
+            hot = rows.get(0);
+            limit = Math.max(1, maxRows - 1);
             views.setViewVisibility(R.id.widgetTimetableStatus, android.view.View.VISIBLE);
             views.setTextViewText(R.id.widgetTimetableStatus, context.getString(
-                    plan.closedToday() ? R.string.widget_timetable_holiday
-                            : R.string.widget_timetable_today_none));
-            views.setViewVisibility(R.id.widgetTimetableRows, android.view.View.GONE);
-            showState(context, views, R.string.widget_timetable_next_none,
-                    TimetableWidgetPlan.HORIZON_DAYS);
-            return views;
-        }
-
-        if (!hasToday) {
-            views.setViewVisibility(R.id.widgetTimetableStatus, android.view.View.VISIBLE);
-            views.setTextViewText(R.id.widgetTimetableStatus, context.getString(
-                    plan.closedToday() ? R.string.widget_timetable_holiday
+                    plan.status() == TimetableWidgetPlan.Status.TODAY_DONE
+                            ? R.string.widget_timetable_today_done
+                            : plan.closedToday() ? R.string.widget_timetable_holiday
                             : R.string.widget_timetable_today_none));
             views.setViewVisibility(R.id.widgetTimetableSectionTitle, android.view.View.VISIBLE);
             views.setTextViewText(R.id.widgetTimetableSectionTitle,
                     dateTitle(context, plan.nextDayDate()));
         }
 
-        int limit = Math.max(1, maxRows - (hasToday ? 0 : 1));
-        TimetableWidgetPlan.Slot hot = hasToday ? plan.highlightedToday() : null;
-        int start = hasToday ? windowStart(hot, rows, limit) : 0;
-        int end = Math.min(start + limit, rows.size());
-        for (int i = start; i < end; i++) {
+        int end = Math.min(limit, rows.size());
+        for (int i = 0; i < end; i++) {
             TimetableWidgetPlan.Slot slot = rows.get(i);
             views.addView(R.id.widgetTimetableRows,
-                    rowViews(context, slot, hasToday && slot == hot));
+                    rowViews(context, slot, slot == hot));
         }
-        int hidden = rows.size() - (end - start);
+        int hidden = rows.size() - end;
         if (hidden > 0) {
             views.setViewVisibility(R.id.widgetTimetableNote, android.view.View.VISIBLE);
             views.setTextViewText(R.id.widgetTimetableNote,
-                    context.getString(R.string.widget_timetable_wide_more, hidden));
+                    context.getString(R.string.widget_timetable_more_after, hidden));
         }
         return views;
-    }
-
-    private static int windowStart(@Nullable TimetableWidgetPlan.Slot hot,
-                                   @NonNull List<TimetableWidgetPlan.Slot> rows, int limit) {
-        if (hot == null || limit <= 0) {
-            return 0;
-        }
-        int index = rows.indexOf(hot);
-        return index < 0 ? 0 : Math.min(index, Math.max(0, rows.size() - limit));
     }
 
     @NonNull

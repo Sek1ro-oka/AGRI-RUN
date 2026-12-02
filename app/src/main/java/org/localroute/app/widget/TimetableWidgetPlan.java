@@ -16,10 +16,11 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 课程表 2×2 要展示的今天紧凑课程列表与下一个有课日。
+ * 课程表 2×2 要展示的今天剩余课程与下一个有课日。
  *
- * <p>今天已结束的课程仍保留在列表里，上课/下课只切换当前/下一节高亮；高度不够时
- * provider 会截取包含高亮行的窗口并显示「另有 N 节」。今天没有课时展示下一个有课日。
+ * <p>今天只列当前/下一节及之后的课，已结束的课不再进入列表；全部结束后切换到下一个
+ * 有课日。高度不够时只截断后面的课，并显示「后面还有 N 节」。今天没有课时也展示
+ * 下一个有课日。
  *
  * <p>周次过滤依赖开学日期：没设置时不做周次过滤并把 {@link #weekKnown()} 标成 false，
  * 组件据此提示「按全部周次显示」，避免因为缺一个设置项而整块空白。
@@ -105,27 +106,28 @@ public final class TimetableWidgetPlan {
     private final int teachingWeek;
     private final boolean weekKnown;
     private final List<Slot> todaySlots;
+    private final List<Slot> todayUpcoming;
     private final int currentIndex;
     private final Slot next;
     private final boolean closedToday;
-    private final int todayRemaining;
     private final boolean semesterDone;
     @Nullable
     private final LocalDate nextDayDate;
     private final List<Slot> nextDaySlots;
 
     private TimetableWidgetPlan(Status status, int teachingWeek, boolean weekKnown,
-                               List<Slot> todaySlots, int currentIndex, Slot next,
-                               boolean closedToday, int todayRemaining, boolean semesterDone,
-                               @Nullable LocalDate nextDayDate, List<Slot> nextDaySlots) {
+                               List<Slot> todaySlots, List<Slot> todayUpcoming,
+                               int currentIndex, Slot next, boolean closedToday,
+                               boolean semesterDone, @Nullable LocalDate nextDayDate,
+                               List<Slot> nextDaySlots) {
         this.status = status;
         this.teachingWeek = teachingWeek;
         this.weekKnown = weekKnown;
         this.todaySlots = Collections.unmodifiableList(todaySlots);
+        this.todayUpcoming = Collections.unmodifiableList(todayUpcoming);
         this.currentIndex = currentIndex;
         this.next = next;
         this.closedToday = closedToday;
-        this.todayRemaining = todayRemaining;
         this.semesterDone = semesterDone;
         this.nextDayDate = nextDayDate;
         this.nextDaySlots = Collections.unmodifiableList(nextDaySlots);
@@ -152,8 +154,8 @@ public final class TimetableWidgetPlan {
                                          @NonNull List<DayAdjustment> adjustments) {
         if (courses.isEmpty()) {
             return new TimetableWidgetPlan(Status.NOT_IMPORTED, 0, semesterStart != null,
-                    new ArrayList<>(), -1, null, false,
-                    0, false, null, new ArrayList<>());
+                    new ArrayList<>(), new ArrayList<>(), -1, null, false,
+                    false, null, new ArrayList<>());
         }
         int week = SemesterCalendar.teachingWeek(semesterStart, today, totalWeeks);
         boolean closed = TimetableDay.isClosed(today, adjustments);
@@ -164,10 +166,10 @@ public final class TimetableWidgetPlan {
                 adjustments);
         slots.sort(Comparator.comparingInt((Slot slot) -> slot.startMinutes)
                 .thenComparing(slot -> slot.course().name()));
-        int remaining = 0;
+        List<Slot> upcoming = new ArrayList<>();
         for (Slot slot : slots) {
             if (slot.endMinutes() > nowMinutes) {
-                remaining++;
+                upcoming.add(slot);
             }
         }
 
@@ -189,8 +191,8 @@ public final class TimetableWidgetPlan {
         }
 
         if (semesterDone) {
-            return new TimetableWidgetPlan(Status.SEMESTER_DONE, week, true, slots, -1,
-                    null, closed, remaining, true, null, nextDaySlots);
+            return new TimetableWidgetPlan(Status.SEMESTER_DONE, week, true, slots, upcoming,
+                    -1, null, closed, true, null, nextDaySlots);
         }
 
         Slot current = null;
@@ -212,16 +214,16 @@ public final class TimetableWidgetPlan {
         Slot nextDayFirst = nextDaySlots.isEmpty() ? null : nextDaySlots.get(0);
         if (current == null && next == null) {
             Status status = slots.isEmpty() ? Status.TODAY_CLEAR : Status.TODAY_DONE;
-            return new TimetableWidgetPlan(status, week, semesterStart != null, slots, -1,
-                    nextDayFirst, closed, remaining, false, nextDayDate, nextDaySlots);
+            return new TimetableWidgetPlan(status, week, semesterStart != null, slots, upcoming,
+                    -1, nextDayFirst, closed, false, nextDayDate, nextDaySlots);
         }
         if (current != null) {
-            Slot upcoming = next != null ? next : nextDayFirst;
+            Slot nextClass = next != null ? next : nextDayFirst;
             return new TimetableWidgetPlan(Status.IN_CLASS, week, semesterStart != null, slots,
-                    currentIndex, upcoming, closed, remaining, false, nextDayDate, nextDaySlots);
+                    upcoming, currentIndex, nextClass, closed, false, nextDayDate, nextDaySlots);
         }
-        return new TimetableWidgetPlan(Status.UPCOMING, week, semesterStart != null, slots, -1,
-                next, closed, remaining, false, nextDayDate, nextDaySlots);
+        return new TimetableWidgetPlan(Status.UPCOMING, week, semesterStart != null, slots,
+                upcoming, -1, next, closed, false, nextDayDate, nextDaySlots);
     }
 
     /** 当前这一节占今天列表的下标；不在上课时为 -1。 */
@@ -279,7 +281,13 @@ public final class TimetableWidgetPlan {
 
     /** 今天还没结束的课程数（含正在上的那节）。 */
     public int todayRemaining() {
-        return todayRemaining;
+        return todayUpcoming.size();
+    }
+
+    /** 今天当前/下一节及之后的课程；已结束的课不在列表里。 */
+    @NonNull
+    public List<Slot> todayUpcoming() {
+        return todayUpcoming;
     }
 
     /** 是否已经过了本学期总周数。 */

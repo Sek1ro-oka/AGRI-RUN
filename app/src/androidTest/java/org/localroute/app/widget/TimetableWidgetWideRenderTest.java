@@ -13,6 +13,7 @@ import android.widget.FrameLayout;
 import android.widget.RemoteViews;
 import android.widget.TextView;
 
+import androidx.core.content.ContextCompat;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
@@ -85,8 +86,14 @@ public class TimetableWidgetWideRenderTest {
     @Test
     public void rendersTodayWithNextDayAtBothSizes() throws Exception {
         seedTodayAndNext();
-        renderAndCapture("widget-wide-4x3-light", false,
+        View wide = renderAndCapture("widget-wide-4x3-light", false,
                 TimetableWidgetWidePlan.maxRows(190), 330, 190, 14 * 60);
+        assertStatus(wide, context.getString(R.string.widget_timetable_in_class));
+        assertRowNames(R.id.widgetWideLeftRows, wide, "数据结构", "体育");
+        assertRowNames(R.id.widgetWideRightRows, wide, "操作系统A", "移动互联网应用开发技术");
+        assertHighlighted(R.id.widgetWideLeftRows, wide, 0);
+        assertHighlighted(R.id.widgetWideRightRows, wide, 0);
+
         renderAndCapture("widget-wide-4x3-dark", true,
                 TimetableWidgetWidePlan.maxRows(190), 330, 190, 14 * 60);
         renderAndCapture("widget-wide-4x2-light", false,
@@ -98,25 +105,47 @@ public class TimetableWidgetWideRenderTest {
     }
 
     @Test
-    public void rendersFinishedTodayWithoutRemovingRows() throws Exception {
+    public void rendersFinishedTodayShowsNextDayFullWidth() throws Exception {
         seedTodayAndNext();
-        renderAndCapture("widget-wide-today-finished-light", false,
-                TimetableWidgetWidePlan.maxRows(150), 330, 150, 20 * 60);
+        View view = renderRightOnlyAndCapture("widget-wide-today-finished-light", false,
+                TimetableWidgetWidePlan.maxRows(150), 330, 150, TODAY, 20 * 60,
+                R.string.widget_timetable_today_done);
+        assertRowNames(R.id.widgetWideRightRows, view,
+                "操作系统A", "移动互联网应用开发技术");
+        assertHighlighted(R.id.widgetWideRightRows, view, 0);
     }
 
     @Test
     public void rendersLeftColumnFullWidthWhenNextEmpty() throws Exception {
         seedTodayOnly();
-        renderLeftOnlyAndCapture("widget-wide-today-only-light", false,
-                TimetableWidgetWidePlan.maxRows(150), 330, 150, 10 * 60);
+        View view = renderLeftOnlyAndCapture("widget-wide-today-only-light", false,
+                TimetableWidgetWidePlan.maxRows(150), 330, 150, 10 * 60,
+                R.string.widget_timetable_in_class);
+        assertRowNames(R.id.widgetWideLeftRows, view, "大学英语");
+        assertHighlighted(R.id.widgetWideLeftRows, view, 0);
+    }
+
+    @Test
+    public void rendersOverflowAfterOnly() throws Exception {
+        seedManyToday();
+        View view = renderLeftOnlyAndCapture("widget-wide-overflow-light", false,
+                TimetableWidgetWidePlan.maxRows(150), 330, 150, 7 * 60,
+                R.string.widget_timetable_next_at, "08:00");
+        assertRowNames(R.id.widgetWideLeftRows, view, "高等数学", "大学英语");
+        TextView note = view.findViewById(R.id.widgetWideLeftNote);
+        assertNotNull(note);
+        assertEquals(context.getString(R.string.widget_timetable_more_after, 2),
+                note.getText().toString());
     }
 
     @Test
     public void rendersRightColumnFullWidthWhenTodayEmpty() throws Exception {
         seedTomorrowOnly(TODAY);
-        renderRightOnlyAndCapture("widget-wide-no-today-light", false,
+        View view = renderRightOnlyAndCapture("widget-wide-no-today-light", false,
                 TimetableWidgetWidePlan.maxRows(150), 330, 150, TODAY, 12 * 60,
                 R.string.widget_timetable_today_none);
+        assertRowNames(R.id.widgetWideRightRows, view, "计算机组成原理C");
+        assertHighlighted(R.id.widgetWideRightRows, view, 0);
     }
 
     @Test
@@ -126,9 +155,32 @@ public class TimetableWidgetWideRenderTest {
         seedTomorrowOnly(today);
         StudyTimetableStore.saveAdjustments(context,
                 Collections.singletonList(DayAdjustment.holiday(today)));
-        renderRightOnlyAndCapture("widget-wide-holiday-light", false,
+        View view = renderRightOnlyAndCapture("widget-wide-holiday-light", false,
                 TimetableWidgetWidePlan.maxRows(150), 330, 150, today, 12 * 60,
                 R.string.widget_timetable_holiday);
+        assertRowNames(R.id.widgetWideRightRows, view, "计算机组成原理C");
+        assertHighlighted(R.id.widgetWideRightRows, view, 0);
+    }
+
+    @Test
+    public void rendersTodayDoneWithoutNextState() throws Exception {
+        seedTodayOnly();
+        Context renderContext = lightContext(context);
+        View view = inflate(context, renderContext, TimetableWidgetWidePlan.maxRows(150),
+                330, 150, TODAY, 20 * 60);
+        View columns = view.findViewById(R.id.widgetWideColumns);
+        View empty = view.findViewById(R.id.widgetWideEmpty);
+        TextView status = view.findViewById(R.id.widgetWideStatus);
+        assertNotNull(columns);
+        assertNotNull(empty);
+        assertNotNull(status);
+        assertEquals(View.GONE, columns.getVisibility());
+        assertEquals(View.VISIBLE, empty.getVisibility());
+        assertEquals(renderContext.getString(R.string.widget_timetable_today_done),
+                status.getText().toString());
+        assertEquals(renderContext.getString(R.string.widget_timetable_next_none,
+                TimetableWidgetWidePlan.HORIZON_DAYS), ((TextView) empty).getText().toString());
+        capture(view, "widget-wide-today-done-no-next-light", false, 330, 150);
     }
 
     @Test
@@ -146,7 +198,7 @@ public class TimetableWidgetWideRenderTest {
                 R.string.widget_timetable_semester_done, true);
     }
 
-    private void renderAndCapture(String name, boolean dark, int maxRows,
+    private View renderAndCapture(String name, boolean dark, int maxRows,
                                   int widthDp, int heightDp, int nowMinutes) throws Exception {
         Context renderContext = dark ? darkContext(context) : lightContext(context);
         View view = inflate(context, renderContext, maxRows, widthDp, heightDp, nowMinutes);
@@ -169,10 +221,12 @@ public class TimetableWidgetWideRenderTest {
         assertTrue("左栏行数超过尺寸上限", left.getChildCount() <= maxRows);
         assertTrue("右栏行数超过尺寸上限", right.getChildCount() <= maxRows);
         capture(view, name, dark, widthDp, heightDp);
+        return view;
     }
 
-    private void renderLeftOnlyAndCapture(String name, boolean dark, int maxRows,
-                                          int widthDp, int heightDp, int nowMinutes)
+    private View renderLeftOnlyAndCapture(String name, boolean dark, int maxRows,
+                                          int widthDp, int heightDp, int nowMinutes,
+                                          int statusRes, Object... statusArgs)
             throws Exception {
         Context renderContext = dark ? darkContext(context) : lightContext(context);
         View view = inflate(context, renderContext, maxRows, widthDp, heightDp, nowMinutes);
@@ -192,12 +246,15 @@ public class TimetableWidgetWideRenderTest {
         assertEquals(View.VISIBLE, leftColumn.getVisibility());
         assertEquals(View.GONE, rightColumn.getVisibility());
         assertEquals(View.GONE, empty.getVisibility());
-        assertEquals(View.GONE, status.getVisibility());
+        assertEquals(View.VISIBLE, status.getVisibility());
+        assertEquals(renderContext.getString(statusRes, statusArgs),
+                ((TextView) status).getText().toString());
         assertTrue(left.getChildCount() <= maxRows);
         capture(view, name, dark, widthDp, heightDp);
+        return view;
     }
 
-    private void renderRightOnlyAndCapture(String name, boolean dark, int maxRows,
+    private View renderRightOnlyAndCapture(String name, boolean dark, int maxRows,
                                            int widthDp, int heightDp, LocalDate today,
                                            int nowMinutes, int expectedStatusRes)
             throws Exception {
@@ -225,6 +282,7 @@ public class TimetableWidgetWideRenderTest {
                 ((TextView) status).getText().toString());
         assertTrue(right.getChildCount() <= maxRows);
         capture(view, name, dark, widthDp, heightDp);
+        return view;
     }
 
     private void renderStateAndCapture(String name, boolean dark, int expectedTextRes,
@@ -243,6 +301,38 @@ public class TimetableWidgetWideRenderTest {
         assertEquals(renderContext.getString(expectedTextRes),
                 ((TextView) empty).getText().toString());
         capture(view, name, dark, 330, 150);
+    }
+
+    private static void assertStatus(View view, String expected) {
+        TextView status = view.findViewById(R.id.widgetWideStatus);
+        assertNotNull(status);
+        assertEquals(View.VISIBLE, status.getVisibility());
+        assertEquals(expected, status.getText().toString());
+    }
+
+    private static void assertRowNames(int rowsId, View view, String... expected) {
+        ViewGroup rows = view.findViewById(rowsId);
+        assertNotNull(rows);
+        assertEquals(expected.length, rows.getChildCount());
+        for (int i = 0; i < expected.length; i++) {
+            TextView name = rows.getChildAt(i).findViewById(R.id.widgetWideRowName);
+            assertNotNull(name);
+            assertEquals(expected[i], name.getText().toString());
+        }
+    }
+
+    private static void assertHighlighted(int rowsId, View view, int index) {
+        TextView name = rowName(rowsId, view, index);
+        assertEquals(ContextCompat.getColor(view.getContext(), R.color.campus_mint_dark),
+                name.getCurrentTextColor());
+    }
+
+    private static TextView rowName(int rowsId, View view, int index) {
+        ViewGroup rows = view.findViewById(rowsId);
+        assertNotNull(rows);
+        TextView name = rows.getChildAt(index).findViewById(R.id.widgetWideRowName);
+        assertNotNull(name);
+        return name;
     }
 
     private View inflate(Context base, Context renderContext, int maxRows, int widthDp,
@@ -310,6 +400,19 @@ public class TimetableWidgetWideRenderTest {
         // 只排第 1 周，确保未来 7 天没有同星期几的课，右栏应隐藏。
         courses.add(TimetableCourse.create("高等数学", "", "A101", todayWeekday, 1, 2, "1"));
         courses.add(TimetableCourse.create("大学英语", "", "B202", todayWeekday, 3, 4, "1"));
+        StudyTimetableStore.saveCourses(context, courses);
+        StudyTimetableStore.saveAdjustments(context, Collections.emptyList());
+    }
+
+    private void seedManyToday() {
+        StudyTimetableStore.saveSemesterStart(context, monday(TODAY));
+        StudyTimetableStore.saveTotalWeeks(context, 20);
+        int todayWeekday = TODAY.getDayOfWeek().getValue();
+        List<TimetableCourse> courses = new ArrayList<>();
+        courses.add(TimetableCourse.create("高等数学", "", "A101", todayWeekday, 1, 2, "1"));
+        courses.add(TimetableCourse.create("大学英语", "", "B202", todayWeekday, 3, 4, "1"));
+        courses.add(TimetableCourse.create("数据结构", "", "C303", todayWeekday, 5, 6, "1"));
+        courses.add(TimetableCourse.create("体育", "", "操场", todayWeekday, 7, 8, "1"));
         StudyTimetableStore.saveCourses(context, courses);
         StudyTimetableStore.saveAdjustments(context, Collections.emptyList());
     }

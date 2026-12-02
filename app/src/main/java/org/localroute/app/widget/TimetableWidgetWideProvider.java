@@ -23,10 +23,10 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * 课程表 4×2：今天完整课程 + 下一个有课日。
+ * 课程表 4×2：今天剩余课程 + 下一个有课日。
  *
- * <p>区块只按“今天有没有课 / 有没有下一个有课日”显隐；上课、下课只切换高亮，不移除课程。
- * 两个区块都有内容时并排，只剩一边时自动占满整行。
+ * <p>左栏只显示当前/下一节及之后的课；今天全部结束后隐藏左栏，右栏占满整行。右栏
+ * 首节始终高亮。区块只按数据显隐，高度不够时只截断后面的课。
  */
 public final class TimetableWidgetWideProvider extends AppWidgetProvider {
 
@@ -138,14 +138,23 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
             return views;
         }
 
-        boolean hasToday = plan.todayTotal() > 0;
+        boolean hasToday = !plan.todayUpcoming().isEmpty();
         TimetableWidgetWidePlan.Day next = plan.nextDay();
         boolean hasNext = next != null;
         if (!hasToday) {
             views.setViewVisibility(R.id.widgetWideStatus, android.view.View.VISIBLE);
             views.setTextViewText(R.id.widgetWideStatus, context.getString(
-                    plan.todayClosed() ? R.string.widget_timetable_holiday
+                    plan.todayDone() ? R.string.widget_timetable_today_done
+                            : plan.todayClosed() ? R.string.widget_timetable_holiday
                             : R.string.widget_timetable_today_none));
+        } else if (plan.currentToday() != null) {
+            views.setViewVisibility(R.id.widgetWideStatus, android.view.View.VISIBLE);
+            views.setTextViewText(R.id.widgetWideStatus,
+                    context.getString(R.string.widget_timetable_in_class));
+        } else {
+            views.setViewVisibility(R.id.widgetWideStatus, android.view.View.VISIBLE);
+            views.setTextViewText(R.id.widgetWideStatus, context.getString(
+                    R.string.widget_timetable_next_at, plan.nextToday().startLabel()));
         }
         if (!hasToday && !hasNext) {
             showEmpty(context, views, R.string.widget_timetable_next_none,
@@ -164,12 +173,12 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
 
         if (hasToday) {
             bindColumn(context, views, R.id.widgetWideLeftRows, R.id.widgetWideLeftNote,
-                    plan.todaySlots(), maxRows, plan.highlightedToday());
+                    plan.todayUpcoming(), maxRows, plan.highlightedToday());
         }
         if (hasNext) {
             views.setTextViewText(R.id.widgetWideNextTitle, dateTitle(context, next.date()));
             bindColumn(context, views, R.id.widgetWideRightRows, R.id.widgetWideRightNote,
-                    next.slots(), maxRows, null);
+                    next.slots(), maxRows, next.slots().get(0));
         }
         return views;
     }
@@ -180,27 +189,17 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
                                    int maxRows,
                                    @Nullable TimetableWidgetWidePlan.Slot highlight) {
         int limit = Math.max(1, maxRows);
-        int start = windowStart(highlight, slots, limit);
-        int end = Math.min(start + limit, slots.size());
-        for (int i = start; i < end; i++) {
+        int end = Math.min(limit, slots.size());
+        for (int i = 0; i < end; i++) {
             TimetableWidgetWidePlan.Slot slot = slots.get(i);
             views.addView(rowsId, rowViews(context, slot, slot == highlight));
         }
-        int hidden = slots.size() - (end - start);
+        int hidden = slots.size() - end;
         if (hidden > 0) {
             views.setViewVisibility(noteId, android.view.View.VISIBLE);
             views.setTextViewText(noteId,
-                    context.getString(R.string.widget_timetable_wide_more, hidden));
+                    context.getString(R.string.widget_timetable_more_after, hidden));
         }
-    }
-
-    private static int windowStart(@Nullable TimetableWidgetWidePlan.Slot highlight,
-                                   @NonNull List<TimetableWidgetWidePlan.Slot> slots, int limit) {
-        if (highlight == null || limit <= 0) {
-            return 0;
-        }
-        int index = slots.indexOf(highlight);
-        return index < 0 ? 0 : Math.min(index, Math.max(0, slots.size() - limit));
     }
 
     private static void showEmpty(@NonNull Context context, @NonNull RemoteViews views,

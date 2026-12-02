@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    课程表 2×2：日期/周次 + 今天的紧凑课程列表。
-    只让当前/下一节的高亮变化，课程行本身不随上课结束删除。
+    课程表 2×2：日期/周次 + 今天剩余课程的紧凑列表。
+    只显示当前/下一节及之后的课；全部结束后切换到下一个有课日。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    课程表 4×2：左侧今天的完整课程，右侧下一个有课日。
-    区块只按数据显隐，不随上课/下课移除课程；当前/下一节只切换高亮。
+    课程表 4×2：左侧今天的剩余课程，右侧下一个有课日。
+    区块只按数据显隐；今天全部结束后隐藏左栏，由右栏占满整行。
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
@@ -110,8 +110,9 @@
             <LinearLayout
                 android:id="@+id/widgetWideLeftRows"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
                 android:layout_marginTop="3dp"
+                android:layout_weight="1"
                 android:orientation="vertical" />
 
             <TextView
@@ -149,8 +150,9 @@
             <LinearLayout
                 android:id="@+id/widgetWideRightRows"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
                 android:layout_marginTop="3dp"
+                android:layout_weight="1"
                 android:orientation="vertical" />
 
             <TextView

@@ -22,6 +22,9 @@ public final class TimetableWidgets {
 
     public static void refreshAll(@NonNull Context context) {
         Context app = context.getApplicationContext();
+        if (!hasInstances(app)) {
+            return;
+        }
         TimetableWidgetProvider.updateAll(app);
         TimetableWidgetWideProvider.updateAll(app);
         TimetableWidgetRefreshScheduler.update(app);

@@ -90,7 +90,20 @@ public class TimetableWidgetPlanTest {
         assertEquals("第三节", plan.current().course().name());
         assertEquals("第六节", plan.next().course().name());
         assertEquals("第三节", plan.highlightedToday().course().name());
+        assertEquals(2, plan.todayUpcoming().size());
+        assertEquals("第三节", plan.todayUpcoming().get(0).course().name());
         assertEquals(2, plan.todayRemaining());
+    }
+
+    @Test
+    public void todayUpcomingDropsFinishedClasses() {
+        TimetableWidgetPlan plan = plan(Arrays.asList(
+                course("已结束", "", 1, 2, "1-16"),
+                course("下一节", "", 6, 6, "1-16")), SEMESTER_START, at(12, 0));
+        assertEquals(TimetableWidgetPlan.Status.UPCOMING, plan.status());
+        assertEquals(2, plan.todaySlots().size());
+        assertEquals(1, plan.todayUpcoming().size());
+        assertEquals("下一节", plan.todayUpcoming().get(0).course().name());
     }
 
     @Test
@@ -112,6 +125,7 @@ public class TimetableWidgetPlanTest {
         TimetableWidgetPlan plan = plan(courses, SEMESTER_START, at(20, 0));
         assertEquals(TimetableWidgetPlan.Status.TODAY_DONE, plan.status());
         assertEquals(1, plan.todaySlots().size());
+        assertTrue(plan.todayUpcoming().isEmpty());
         assertEquals(LocalDate.of(2026, 11, 19), plan.next().day());
         assertNull(plan.highlightedToday());
     }
