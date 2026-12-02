@@ -17,6 +17,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.localroute.app.R;
+import org.localroute.app.home.HomeNext;
 import org.localroute.app.settings.OnboardingState;
 import org.localroute.app.study.CustomHomework;
 import org.localroute.app.study.CustomHomeworkStore;
@@ -28,6 +29,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -37,22 +39,22 @@ import java.util.Set;
 
 import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
-import static org.hamcrest.Matchers.containsString;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 首页 C+ 的真实布局：固定六节课 + 两条作业、今天/明天分组与底部「还有」出口。
+ * 首页「下一节课」大卡 + 今明「之后」清单的真实布局。
  *
- * <p>种子数据按设备日期生成；在 10:30 的截图上今天应显示已上 1 节、余 3 节，
- * 明天三节（含 19:00 晚课），周五两节则进入底部摘要。
+ * <p>种子数据按设备日期生成：今天四节、明天三节（含晚课）、更远的课若干。
+ * 断言分两层：大卡与「之后」必须如实呈现 {@link HomeNext} 在同一时刻算出的结论；
+ * 屏幕不够高时自适应从尾部收行，但整页不许被裁出首屏。
  */
 @RunWith(AndroidJUnit4.class)
-public class HomeUpcomingUiTest {
+public class HomeNextUiTest {
 
     private static final String[] PREFS = {
             StudyTimetableStore.PREFS, "custom_homework", OnboardingState.PREFS
@@ -112,49 +114,59 @@ public class HomeUpcomingUiTest {
     }
 
     @Test
-    public void fixedSixCoursesAndTwoHomeworkFitTheFirstScreen() throws Exception {
+    public void nextHeroAndTwoDayAfterFitTheFirstScreen() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
-            onView(withId(R.id.textHomeDate)).check(matches(withText(R.string.home_upcoming_title)));
+            // 与首页同一时刻、同一份存储输入算出的期望：UI 不许和计划层各说各话。
+            LocalTime clock = LocalTime.now();
+            HomeNext.Plan expected = HomeNext.of(StudyTimetableStore.loadCourses(context),
+                    StudyTimetableStore.loadSchedule(context),
+                    StudyTimetableStore.loadSemesterStart(context),
+                    StudyTimetableStore.loadTotalWeeks(context),
+                    StudyTimetableStore.loadAdjustments(context), LocalDate.now(),
+                    clock.getHour() * 60 + clock.getMinute());
+            assertNotNull("种子里明天一定有课，大卡不该为空", expected.hero());
+
+            onView(withId(R.id.cardHomeNext)).check(matches(isDisplayed()));
+            onView(withId(R.id.textNextTitle))
+                    .check(matches(withText(expected.hero().course().name())));
+            onView(withId(R.id.textNextPill)).check(matches(isDisplayed()));
             onView(withId(R.id.textHomeworkSection))
                     .check(matches(withText(getString(R.string.home_homework_header, 2))));
-            boolean tall = screenHeightDp() >= 800;
-            onView(withId(R.id.agendaList)).check((view, error) -> {
+            // 远期行不再有「未开始」这种零信息标签。
+            onView(withText("未开始")).check(doesNotExist());
+
+            onView(withId(R.id.afterList)).check((view, error) -> {
                 ViewGroup list = (ViewGroup) view;
                 int rows = 0;
                 for (int i = 0; i < list.getChildCount(); i++) {
-                    if (list.getChildAt(i).getId() == R.id.rowUpcomingCourse) {
+                    if (list.getChildAt(i).getId() == R.id.rowHomeAfter) {
                         rows++;
                     }
                 }
-                if (tall) {
-                    assertEquals("高屏课程行不是六节", 6, rows);
-                } else {
-                    assertTrue("短屏课程行应被自适应收起", rows > 0 && rows < 6);
-                }
+                int planned = expected.after().size();
+                assertTrue("「之后」行数不能超过今明清单：rows=" + rows + " planned=" + planned,
+                        rows <= planned);
+                assertTrue("有课却一行都没显示", planned == 0 || rows > 0);
             });
-            onView(withId(R.id.homeworkList)).check((view, error) -> {
-                ViewGroup list = (ViewGroup) view;
-                int rows = 0;
-                for (int i = 0; i < list.getChildCount(); i++) {
-                    if (list.getChildAt(i).getId() == R.id.rowHomeHomework) {
-                        rows++;
-                    }
-                }
-                if (tall) {
-                    assertEquals("高屏作业行不是两条", 2, rows);
-                } else {
-                    assertTrue("短屏作业行应保留", rows >= 1 && rows <= 2);
-                }
-            });
-            onView(withId(R.id.textHomeAgendaCount)).check(matches(isDisplayed()));
             onView(withId(R.id.homeScroll)).check((view, error) -> {
                 ScrollView scroll = (ScrollView) view;
                 assertTrue("首页内容超出首屏：content=" + scroll.getChildAt(0).getHeight()
                                 + " viewport=" + scroll.getHeight(),
                         scroll.getChildAt(0).getHeight() <= scroll.getHeight());
             });
-            onView(withId(R.id.cardHomeAgenda)).check(matches(isDisplayed()));
-            capture("home-cplus");
+            capture("home-next");
+        }
+    }
+
+    @Test
+    public void emptyTimetableKeepsImportEntry() throws Exception {
+        StudyTimetableStore.saveCourses(context, new ArrayList<>());
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            onView(withId(R.id.textHomeEmptyTitle))
+                    .check(matches(withText(R.string.home_agenda_no_timetable)));
+            onView(withId(R.id.buttonHomeImport)).check(matches(isDisplayed()));
+            onView(withId(R.id.nextContent)).check(matches(org.hamcrest.Matchers.not(isDisplayed())));
+            capture("home-next-empty");
         }
     }
 
@@ -197,11 +209,6 @@ public class HomeUpcomingUiTest {
     private static void add(List<TimetableCourse> courses, String name, String teacher,
                             String location, int weekday, int start, int end) {
         courses.add(TimetableCourse.create(name, teacher, location, weekday, start, end, "1-20"));
-    }
-
-    private int screenHeightDp() {
-        return Math.round(context.getResources().getDisplayMetrics().heightPixels
-                / context.getResources().getDisplayMetrics().density);
     }
 
     private String getString(int res, Object... args) {

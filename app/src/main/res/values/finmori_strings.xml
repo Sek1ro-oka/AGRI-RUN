@@ -38,24 +38,30 @@
         <item>六</item>
         <item>日</item>
     </string-array>
-    <string name="home_upcoming_title">接下来</string>
     <string name="home_upcoming_full">完整课表 →</string>
-    <string name="home_upcoming_meta_week">第 %1$d 周 · 现在 %2$s</string>
-    <string name="home_upcoming_meta">现在 %1$s</string>
-    <string name="home_upcoming_today">今天 · 周%1$s %2$d</string>
-    <string name="home_upcoming_tomorrow">明天 · 周%1$s %2$d</string>
-    <string name="home_upcoming_weekday">周%1$s %2$d</string>
-    <string name="home_upcoming_other_month">%1$d月%2$d日 周%3$s</string>
-    <string name="home_upcoming_today_counts">已上 %1$d 节 · 余 %2$d 节</string>
-    <string name="home_upcoming_today_remaining">余 %1$d 节</string>
-    <string name="home_upcoming_day_count">%1$d 节</string>
-    <string name="home_upcoming_closed">放假</string>
-    <string name="home_upcoming_more">%1$s还有 %2$d 节</string>
-    <string name="home_upcoming_more_trimmed">还有更多课</string>
-    <string name="home_upcoming_next_weekday">周%1$s</string>
-    <string name="home_upcoming_next_date">%1$d月%2$d日</string>
-    <string name="home_upcoming_empty">接下来没有课</string>
     <string name="home_upcoming_today_closed">今天放假</string>
+    <!-- 下一节课大卡：正在上课时换成「正在上课」，倒计时措辞与分钟数分开组装。 -->
+    <string name="home_next_label_next">下一节课</string>
+    <string name="home_next_label_live">正在上课</string>
+    <string name="home_next_day_today">今天 · 周%1$s</string>
+    <string name="home_next_day_tomorrow">明天 · 周%1$s</string>
+    <string name="home_next_day_other">周%1$s · %2$d月%3$d日</string>
+    <string name="home_next_period_range">第%1$d-%2$d节</string>
+    <string name="home_next_period_single">第%1$d节</string>
+    <string name="home_next_time">%1$s – %2$s · %3$s</string>
+    <string name="home_next_pill">%1$s后上课</string>
+    <string name="home_next_live_pill">进行中 · 还剩 %1$s</string>
+    <string name="home_next_none">近期没有课</string>
+    <string name="home_next_semester_done">本学期已结束</string>
+    <string name="home_duration_minutes">%1$d 分钟</string>
+    <string name="home_duration_hours">%1$d 小时</string>
+    <string name="home_duration_hours_minutes">%1$d 小时 %2$d 分</string>
+    <string name="home_duration_days">%1$d 天</string>
+    <string name="home_duration_days_hours">%1$d 天 %2$d 小时</string>
+    <string name="home_duration_soon">不到 1 分钟</string>
+    <string name="home_after_title">之后</string>
+    <string name="home_after_empty">今明两天没有其他课</string>
+    <string name="home_after_more">今明还有 %1$d 节，见完整课表 →</string>
     <string name="home_homework_header">待交作业 %1$d</string>
     <string name="home_homework_all">全部 →</string>
     <string name="home_homework_more">还有 %1$d 份</string>
@@ -65,9 +71,6 @@
     <string name="home_day_today">今天</string>
     <string name="home_day_tomorrow">明天</string>
     <string name="home_agenda_all_done">今天的课都结束了</string>
-    <string name="home_class_done">已结束</string>
-    <string name="home_class_live">进行中</string>
-    <string name="home_class_upcoming">未开始</string>
     <string name="home_task_undated">未标注</string>
     <string name="home_task_custom">自建作业</string>
     <string name="home_agenda_no_timetable">还没有课表</string>

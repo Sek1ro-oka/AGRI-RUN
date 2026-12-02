@@ -51,12 +51,13 @@
                 android:orientation="vertical"
                 android:paddingHorizontal="@dimen/space_4xl"
                 android:paddingBottom="@dimen/space_md">
+                <!-- 下一节课大卡：首屏只回答「几点、在哪、还有多久」。 -->
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardHomeAgenda"
+                    android:id="@+id/cardHomeNext"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_md"
-                    app:cardBackgroundColor="@color/fm_surface"
+                    app:cardBackgroundColor="@color/fm_surface_alt"
                     app:cardCornerRadius="@dimen/radius_sheet"
                     app:cardElevation="0dp"
                     app:strokeWidth="0dp">
@@ -64,51 +65,77 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="@dimen/space_md">
+                        android:padding="@dimen/space_3xl">
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
                             <TextView
-                                android:id="@+id/textHomeDate"
+                                android:id="@+id/textNextLabel"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="@string/home_upcoming_title"
-                                android:textColor="@color/fm_text"
-                                android:textSize="@dimen/text_title"
-                                android:textStyle="bold" />
+                                android:textColor="@color/fm_text_secondary"
+                                android:textSize="@dimen/text_caption"
+                                android:maxLines="1"
+                                android:ellipsize="end" />
                             <TextView
-                                android:id="@+id/buttonHomeCalendar"
+                                android:id="@+id/textNextDay"
                                 android:layout_width="wrap_content"
-                                android:layout_height="@dimen/touch_min"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:gravity="center"
-                                android:paddingHorizontal="@dimen/space_md"
-                                android:text="@string/home_upcoming_full"
-                                android:textColor="@color/fm_link"
-                                android:textSize="@dimen/text_label"
-                                android:textStyle="bold" />
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/fm_text_secondary"
+                                android:textSize="@dimen/text_caption"
+                                android:maxLines="1" />
                         </LinearLayout>
-                        <TextView
-                            android:id="@+id/textUpcomingMeta"
+                        <LinearLayout
+                            android:id="@+id/nextContent"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="@dimen/space_hair"
-                            android:textColor="@color/fm_text_secondary"
-                            android:textSize="@dimen/text_caption"
-                            android:maxLines="1"
-                            android:ellipsize="end" />
+                            android:orientation="vertical">
+                            <TextView
+                                android:id="@+id/textNextTitle"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xs"
+                                android:textColor="@color/fm_text"
+                                android:textSize="@dimen/text_page_title"
+                                android:textStyle="bold"
+                                android:maxLines="2"
+                                android:ellipsize="end" />
+                            <TextView
+                                android:id="@+id/textNextTime"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xs"
+                                android:textColor="@color/fm_text"
+                                android:textSize="@dimen/text_body"
+                                android:maxLines="1"
+                                android:ellipsize="end" />
+                            <TextView
+                                android:id="@+id/textNextPlace"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_hair"
+                                android:textColor="@color/fm_text_secondary"
+                                android:textSize="@dimen/text_label"
+                                android:maxLines="1"
+                                android:ellipsize="end" />
+                            <TextView
+                                android:id="@+id/textNextPill"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_xl"
+                                android:background="@drawable/bg_home_pill"
+                                android:paddingHorizontal="@dimen/space_xl"
+                                android:paddingVertical="@dimen/space_sm"
+                                android:textColor="@color/fm_on_brand"
+                                android:textSize="@dimen/text_caption"
+                                android:textStyle="bold"
+                                android:maxLines="1" />
+                        </LinearLayout>
                         <LinearLayout
-                            android:id="@+id/agendaList"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="@dimen/space_xs"
-                            android:orientation="vertical" />
-                        <LinearLayout
-                            android:id="@+id/agendaEmpty"
+                            android:id="@+id/nextEmpty"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="@dimen/space_sm"
@@ -141,13 +168,73 @@
                                 android:textSize="@dimen/text_caption"
                                 android:textStyle="bold" />
                         </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+                <!-- 之后：只列今天未结束与明天的课，更远的课由完整课表承接。 -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardHomeAfter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_xl"
+                    app:cardBackgroundColor="@color/fm_surface"
+                    app:cardCornerRadius="@dimen/radius_sheet"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp">
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/space_md">
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+                            <TextView
+                                android:id="@+id/textAfterTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/home_after_title"
+                                android:textColor="@color/fm_text"
+                                android:textSize="@dimen/text_body"
+                                android:textStyle="bold" />
+                            <TextView
+                                android:id="@+id/buttonHomeCalendar"
+                                android:layout_width="wrap_content"
+                                android:layout_height="@dimen/touch_min"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingHorizontal="@dimen/space_md"
+                                android:text="@string/home_upcoming_full"
+                                android:textColor="@color/fm_link"
+                                android:textSize="@dimen/text_label"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                        <LinearLayout
+                            android:id="@+id/afterList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_sm"
+                            android:orientation="vertical" />
+                        <TextView
+                            android:id="@+id/textAfterEmpty"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_sm"
+                            android:text="@string/home_after_empty"
+                            android:textColor="@color/fm_muted"
+                            android:textSize="@dimen/text_meta"
+                            android:visibility="gone" />
                         <TextView
                             android:id="@+id/textHomeAgendaCount"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="@dimen/space_xs"
                             android:textColor="@color/fm_text_secondary"
-                            android:textSize="@dimen/text_caption" />
+                            android:textSize="@dimen/text_caption"
+                            android:visibility="gone" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
                 <com.google.android.material.card.MaterialCardView

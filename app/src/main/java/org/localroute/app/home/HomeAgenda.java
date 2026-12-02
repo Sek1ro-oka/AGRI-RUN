@@ -31,19 +31,35 @@ public final class HomeAgenda {
 
     /** 时间轴上的一行课程。 */
     public static final class Item {
+        private final LocalDate day;
+        private final TimetableCourse course;
         private final int minutes;
+        private final int endMinutes;
         private final String timeLabel;
         private final String title;
         private final String subtitle;
         private final ClassState classState;
 
-        private Item(int minutes, String timeLabel, String title, String subtitle,
-                     ClassState classState) {
+        private Item(LocalDate day, TimetableCourse course, int minutes, int endMinutes,
+                     String timeLabel, String title, String subtitle, ClassState classState) {
+            this.day = day;
+            this.course = course;
             this.minutes = minutes;
+            this.endMinutes = endMinutes;
             this.timeLabel = timeLabel;
             this.title = title;
             this.subtitle = subtitle;
             this.classState = classState;
+        }
+
+        /** 这节课所在的日期；跨天清单靠它区分今天与明天。 */
+        @NonNull public LocalDate day() {
+            return day;
+        }
+
+        /** 原始课程：取色、节次、地点都从这里读，避免界面层再拆字符串。 */
+        @NonNull public TimetableCourse course() {
+            return course;
         }
 
         /** 当天 0 点起的分钟数。 */
@@ -51,9 +67,19 @@ public final class HomeAgenda {
             return minutes;
         }
 
+        /** 下课时间，当天 0 点起的分钟数。 */
+        public int endMinutes() {
+            return endMinutes;
+        }
+
         /** {@code HH:mm}。 */
         @NonNull public String timeLabel() {
             return timeLabel;
+        }
+
+        /** 下课时间的 {@code HH:mm}。 */
+        @NonNull public String endLabel() {
+            return StudySchedule.formatMinutes(endMinutes);
         }
 
         @NonNull public String title() {
@@ -144,7 +170,7 @@ public final class HomeAgenda {
             int end = schedule.periodEndMinutes(
                     Math.min(course.endPeriod(), schedule.totalPeriods()));
             end = Math.max(start, end);
-            Item item = new Item(start, StudySchedule.formatMinutes(start),
+            Item item = new Item(day, course, start, end, StudySchedule.formatMinutes(start),
                     course.name(), placeAndTeacher(course),
                     classState(day, today, nowMinutes, start, end));
             courseCount++;
