@@ -45,7 +45,7 @@ UNLOOP 是一个完全运行在手机本地的校园工具：在地图上画出�
 ## 下载与安装
 
 - **系统要求**：Android 10（API 29）及以上。
-- 从 [Releases](https://github.com/Sek1ro-oka/AGRI-RUN/releases/latest) 下载最新 APK（当前 0.13.0）。首次安装需要允许「安装未知应用」。
+- 从 [Releases](https://github.com/Sek1ro-oka/AGRI-RUN/releases/latest) 下载最新 APK（当前 0.14.3）。首次安装需要允许「安装未知应用」。
 - **升级**：0.9.5 及以上版本可直接覆盖安装；更早版本签名不同，需要先卸载再装（本机数据会被清空，建议先导出备份）。
 - 首次打开会依次展示权限、学习通与教务课表三步引导，任何一步都可以先跳过，之后从设置页补上。
 
