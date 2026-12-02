@@ -17,16 +17,20 @@ ADB=adb
 $ADB shell dumpsys appwidget | grep -A 8 "$APP"
 ```
 
-WorkManager 任务（只匹配本组件，避免命中 dumpsys 的包名清单）：
+WorkManager 任务（JobScheduler 里显示的是 Worker 的 trace tag，不含 unique work name）：
 
 ```bash
-$ADB shell dumpsys jobscheduler | grep -i -B 2 -A 10 timetable-widget-refresh
+$ADB shell dumpsys jobscheduler | grep -i -B 8 -A 12 TimetableWidgetRefreshWorker
+# 也可按包名定位：
+$ADB shell dumpsys jobscheduler | grep -i -B 8 -A 12 org.localroute.app.debug
 ```
 
-节点闹钟：
+节点闹钟（`dumpsys alarm` 显示的是 PendingIntent 的 action tag，不含接收器类名）：
 
 ```bash
-$ADB shell dumpsys alarm | grep -i -B 3 -A 10 TimetableWidgetRefreshReceiver
+$ADB shell dumpsys alarm | grep -i -B 4 -A 8 org.localroute.app.widget.REFRESH
+# 也可按包名定位：
+$ADB shell dumpsys alarm | grep -i -B 4 -A 8 org.localroute.app.debug
 ```
 
 组件实例：
@@ -53,8 +57,8 @@ WorkManager 可能已初始化，但不应存在 15 分钟周期任务。
 预期：
 
 - appwidget 能查到两个 provider 的实例。
-- jobscheduler 出现约 15 分钟间隔的 `timetable-widget-refresh`。
-- alarm 出现一条指向 `TimetableWidgetRefreshReceiver` 的 RTC_WAKEUP；时间等于
+- jobscheduler 出现 trace tag 为 `TimetableWidgetRefreshWorker` 的周期任务。
+- alarm 出现一条 tag 为 `org.localroute.app.widget.REFRESH` 的 RTC_WAKEUP；时间等于
   今天下一节课开始/结束或次日零点中最近的一个。
 
 ## 3. 课表变更
@@ -98,7 +102,7 @@ $ADB shell cmd appops set $APP SCHEDULE_EXACT_ALARM allow
 
 ## 7. WorkManager 兜底
 
-从 jobscheduler 找到 `timetable-widget-refresh` 对应的 job id，然后强制运行：
+从 jobscheduler 找到 trace tag 为 `TimetableWidgetRefreshWorker` 的 job id，然后强制运行：
 
 ```bash
 $ADB shell cmd jobscheduler run -f $APP <jobId>
@@ -115,7 +119,8 @@ $ADB shell cmd jobscheduler run -f $APP <jobId>
 
 ## 已验证范围
 
-- 2026-12-02：模拟器冷启动 App、无组件时确认没有 `timetable-widget-refresh`
-  周期任务、没有节点闹钟；2×2/4×2 的 RemoteViews 渲染测试覆盖无课、放假、
-  正在上课、下一节、全部结束、全部结束且近期无课、学期结束、超量与深浅色。
+- 2026-12-02：模拟器冷启动 App、无组件时按 Worker trace tag
+  `TimetableWidgetRefreshWorker` 与闹钟 action `org.localroute.app.widget.REFRESH`
+  检查，确认没有周期任务、没有节点闹钟；2×2/4×2 的 RemoteViews 渲染测试覆盖
+  无课、放假、正在上课、下一节、全部结束、全部结束且近期无课、学期结束、超量与深浅色。
 - 真实 Launcher/HyperOS 的尺寸映射、精确闹钟授权弹窗和长期耗电仍需真机验证。
