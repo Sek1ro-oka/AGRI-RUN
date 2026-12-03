@@ -902,3 +902,24 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 740 条 0 失败（从 `build/test-results/**/TEST-*.xml` 汇总，较上一节 739 新增 1 条，`ClassReminderPlannerTest` 16→17）；`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，构建缓存命中），0 失败；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
 - **截图**：待补（真机：设置页条件行的显示与授权后消失）。
 - **未验证**：真机（授权后的准点性、HyperOS 下的实际触发时间、条件行点击后的系统页面）。
+
+## 2026-12-03 设置页弹窗：提醒中心改开关式，更新弹窗改摘要式，组件补预览图
+
+需求来源：真机截图反馈——提醒中心弹窗「信息密度奇怪」（一句功能说明 + 五行流水账 + 三个挤成三行的按钮）；添加小组件的系统确认页只剩一个应用图标（provider 的 `previewLayout` 是 Android 12+ 字段，HyperOS 认的是 `previewImage`）；更新弹窗的说明虽经 cleanNotes 半清理，但仍会漏出「!截图」、行首「- 」等 Markdown 残迹。用户选定：提醒中心砍到三行并改开关式（课前提醒与闹钟准点合并进副行）、更新弹窗用摘要 + 完整说明链接、两个组件补真实预览图（4×2 与 4×3 仍为同一 provider，拖高自适应，不拆入口）。
+
+| 位置 | 内容 |
+| --- | --- |
+| `ui/AppSettingsActivity` + `dialog_reminder_center`（新） | 提醒中心只剩三行：课前提醒、作业截止提醒（MaterialSwitch，点了立即保存并重排对应闹钟，与设置页同一套存储接口）、系统通知（系统权限只展示「已允许 / 未允许，提醒不会出现」，点击跳系统通知设置）；「闹钟和提醒」未授权时课前提醒副行追加品牌色「可能晚到，去开启」，点击跳系统特殊权限页；底部「关闭 / 提醒设置」两个按钮。删除旧的流水账渲染（`reminderDetail`/`kindLabelRes`）与 12 条不再使用的提醒文案 |
+| `update/UpdateChecker.cleanNotes` | 清理补强（弹窗与更新页共用一处）：图片连语法整行删除（此前会漏出「!截图」）、行首列表符统一成「·」、再去 `__`/`~~`/引用号/HTML 标签；表格压成「A · B · C」的既有行为不变；`UpdateCheckerTest` 新增 2 例（图片/列表/引用/HTML 清理、表格转点分） |
+| `ui/UpdateDialogs` + `dialog_update_found`（新） | 更新弹窗改为版本行 + 清理后摘要（最多 8 行）+「查看完整更新说明 ›」（打开发布页）+ 小字（自动提醒说明 / 无 APK 提示）；无 APK 时隐藏文字链（主按钮已是「打开发布页」）；手动检查与启动静默检查共用逻辑不变 |
+| `drawable-nodpi` + 两个 provider XML | 新增 `preview_widget_today.png`（320×320）与 `preview_widget_wide.png`（640×320），按真实组件布局与配色渲染，配到 `android:previewImage`；`previewLayout` 保留给原生桌面。按 MIUI 系桌面的惯例，添加确认页会改显真实预览而不是应用图标（真机待验证） |
+| 文案 | 新增系统通知状态、提醒中心按钮、更新弹窗版本行/摘要标题/完整说明链接等；删除 `home_update_dialog_message`、`home_update_auto_hint`、`reminder_center_*` 等旧句 |
+
+已知取舍：① 系统通知不做成开关——App 关不掉系统权限，做成开关会变成「点一下跳系统页」的假开关；② 提醒中心不再展示调课/换季/更新三条只读信息（用户确认砍掉），这些信息仍可在各自入口查看；③ 预览图是静态浅色 PNG（`previewImage` 不分主题），深色模式下组件外观以实际添加后为准；④ 4×2 与 4×3 不拆成两个入口，仍是同一 provider 的两种尺寸。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 742 条 0 失败（从 `build/test-results/**/TEST-*.xml` 汇总，较上一节 740 新增 2 条 `UpdateCheckerTest`）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **预览**：提醒中心与更新弹窗先用内嵌可视化确认版式；两张组件预览图按真实布局比例渲染并逐张目检。
+- **截图**：待补（真机：提醒中心开关操作、更新弹窗、HyperOS 添加组件确认页）。
+- **未验证**：真机（开关立即生效后的闹钟重排、MaterialSwitch 在弹窗里的观感、HyperOS 是否显示 previewImage）。

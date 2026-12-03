@@ -157,4 +157,18 @@ public class UpdateCheckerTest {
         assertEquals(3, values[2]);
         assertNull(UpdateChecker.parseVersion("draft"));
     }
+
+    @Test
+    public void cleanNotesStripsImagesBulletsAndMarkup() {
+        String raw = "## 更新\n\n![截图](https://x/y.png)\n- **修复**空态\n"
+                + "- 见 [发布页](https://e.com)\n> 引用行\n<p>html</p>\n- - -\n";
+        assertEquals("更新\n· 修复空态\n· 见 发布页\n引用行\nhtml",
+                UpdateChecker.cleanNotes(raw));
+    }
+
+    @Test
+    public void cleanNotesTurnsTableRowsIntoDots() {
+        String raw = "| 编号 | 问题 |\n| --- | --- |\n| A | **作业** |";
+        assertEquals("编号 · 问题\nA · 作业", UpdateChecker.cleanNotes(raw));
+    }
 }

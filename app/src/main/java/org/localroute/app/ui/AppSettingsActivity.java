@@ -13,9 +13,13 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -24,10 +28,14 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+
+import com.google.android.material.materialswitch.MaterialSwitch;
 
 import org.localroute.app.R;
 import org.localroute.app.backup.BackupBundle;
@@ -46,6 +54,7 @@ import org.localroute.app.study.CustomHomeworkStore;
 import org.localroute.app.study.DayAdjustment;
 import org.localroute.app.study.DayAdjustmentLabel;
 import org.localroute.app.study.HomeworkReminderPlanner;
+import org.localroute.app.study.HomeworkReminderScheduler;
 import org.localroute.app.study.ReminderCenter;
 import org.localroute.app.study.StudySchedule;
 import org.localroute.app.study.StudyTimetableStore;
@@ -459,29 +468,102 @@ public class AppSettingsActivity extends AppCompatActivity {
         }
     }
 
+    /**
+     * 提醒中心：两项开关点了立即生效；系统通知是系统权限，只展示状态、点击跳系统页。
+     *
+     * <p>「闹钟和提醒」未授权时，课前提醒的副行追加可点的「可能晚到，去开启」，
+     * 与设置页卡片下那条入口同一判据，不再单列一行。
+     */
     private void showReminderCenter() {
-        ReminderCenter.State state = reminderState();
-        refreshReminders();
-        LocalDate today = LocalDate.now();
-        StringBuilder text = new StringBuilder(getString(R.string.app_settings_reminders_intro));
-        if (exactAlarmHintNeeded()) {
-            text.append('\n').append(getString(R.string.reminder_center_exact_alarm_hint));
-        }
-        for (ReminderCenter.Entry entry : ReminderCenter.entries(state)) {
-            text.append('\n').append("· ")
-                    .append(getString(kindLabelRes(entry.kind)))
-                    .append('：').append(reminderDetail(entry, state, today));
-        }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+        View view = getLayoutInflater().inflate(R.layout.dialog_reminder_center, null);
+        MaterialSwitch classSwitch = view.findViewById(R.id.switchClassReminder);
+        MaterialSwitch homeworkSwitch = view.findViewById(R.id.switchHomeworkReminder);
+
+        // 先同步状态再挂监听：初始化不算用户操作，不写存储、不重排。
+        classSwitch.setChecked(StudyTimetableStore.loadClassReminderEnabled(this));
+        homeworkSwitch.setChecked(CustomHomeworkStore.loadReminderEnabled(this));
+        bindReminderCenterStatus(view);
+
+        classSwitch.setOnCheckedChangeListener((button, checked) -> {
+            StudyTimetableStore.saveClassReminderEnabled(this, checked);
+            ClassReminderScheduler.update(this);
+            bindReminderCenterStatus(view);
+        });
+        homeworkSwitch.setOnCheckedChangeListener((button, checked) -> {
+            CustomHomeworkStore.saveReminderEnabled(this, checked);
+            HomeworkReminderScheduler.update(this);
+            bindReminderCenterStatus(view);
+        });
+        view.findViewById(R.id.rowClassReminder).setOnClickListener(
+                v -> classSwitch.toggle());
+        view.findViewById(R.id.rowHomeworkReminder).setOnClickListener(
+                v -> homeworkSwitch.toggle());
+
+        NotificationManagerCompat notifications = NotificationManagerCompat.from(this);
+        ((TextView) view.findViewById(R.id.textSystemNotificationsStatus)).setText(
+                notifications.areNotificationsEnabled()
+                        ? R.string.app_settings_notifications_allowed
+                        : R.string.app_settings_notifications_blocked);
+        view.findViewById(R.id.rowSystemNotifications).setOnClickListener(
+                v -> openNotificationSettings());
+
+        AlertDialog dialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.app_settings_reminders_title)
-                .setMessage(text.toString())
-                .setNegativeButton(R.string.campus_cancel, null)
-                .setNeutralButton(R.string.reminder_center_open_study,
-                        (dialog, which) -> startActivity(
-                                new Intent(this, StudySettingsActivity.class)))
-                .setPositiveButton(R.string.reminder_center_open_notifications,
-                        (dialog, which) -> openNotificationSettings())
-                .show();
+                .setView(view)
+                .setNegativeButton(R.string.reminder_center_done, null)
+                .setPositiveButton(R.string.reminder_center_settings, (d, which) ->
+                        startActivity(new Intent(this, StudySettingsActivity.class)))
+                .create();
+        dialog.setOnDismissListener(d -> {
+            refreshReminders();
+            refreshExactAlarmHint();
+        });
+        dialog.show();
+    }
+
+    /** 副行只说结论：下次什么时候；课前提醒额外带准点权限提示。 */
+    private void bindReminderCenterStatus(@NonNull View view) {
+        ReminderCenter.State state = reminderState();
+        TextView classStatus = view.findViewById(R.id.textClassReminderStatus);
+        String classText;
+        if (!state.classEnabled) {
+            classText = getString(R.string.reminder_status_off);
+        } else if (state.nextClassReminder != null) {
+            classText = getString(R.string.reminder_status_fire,
+                    ReminderCenter.momentLabel(state.nextClassReminder));
+        } else if (!state.semesterStartKnown) {
+            // 开关开着却没设开学日期，跟「没开」是两回事，用户要做的动作完全不同。
+            classText = getString(R.string.reminder_status_off_no_start);
+        } else {
+            classText = getString(R.string.reminder_status_nothing);
+        }
+        if (exactAlarmHintNeeded()) {
+            String link = getString(R.string.reminder_center_late_link);
+            SpannableStringBuilder late = new SpannableStringBuilder(classText);
+            late.append(" · ").append(link);
+            late.setSpan(new ForegroundColorSpan(ContextCompat.getColor(this, R.color.fm_link)),
+                    late.length() - link.length(), late.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            classStatus.setText(late);
+            classStatus.setOnClickListener(v -> openExactAlarmSettings());
+        } else {
+            classStatus.setText(classText);
+            // setOnClickListener(null) 不会把 clickable 改回来，要显式关掉，
+            // 否则副行会吞掉点击、不落到整行的开关上。
+            classStatus.setOnClickListener(null);
+            classStatus.setClickable(false);
+            classStatus.setFocusable(false);
+        }
+
+        TextView homeworkStatus = view.findViewById(R.id.textHomeworkReminderStatus);
+        if (!state.homeworkEnabled) {
+            homeworkStatus.setText(R.string.reminder_status_off);
+        } else if (state.nextHomeworkReminder != null) {
+            homeworkStatus.setText(getString(R.string.reminder_status_fire,
+                    ReminderCenter.momentLabel(state.nextHomeworkReminder)));
+        } else {
+            homeworkStatus.setText(R.string.reminder_status_nothing);
+        }
     }
 
     /**
@@ -524,61 +606,6 @@ public class AppSettingsActivity extends AppCompatActivity {
         state.seasonManuallyPinned = StudyTimetableStore.seasonChosenManually(this);
         state.nextSeasonChange = StudySchedule.nextSeasonChange(today, state.seasonManuallyPinned);
         return state;
-    }
-
-    private String reminderDetail(@NonNull ReminderCenter.Entry entry,
-                                  @NonNull ReminderCenter.State state,
-                                  @NonNull LocalDate today) {
-        switch (entry.kind) {
-            case CLASS:
-                if (entry.nextAt != null) {
-                    return getString(R.string.reminder_status_fire,
-                            ReminderCenter.momentLabel(entry.nextAt));
-                }
-                // 开关开着却没设开学日期，跟「没开」是两回事，用户要做的动作完全不同。
-                return getString(state.classEnabled ? R.string.reminder_status_off_no_start
-                        : R.string.reminder_status_off);
-            case HOMEWORK:
-                if (entry.nextAt != null) {
-                    return getString(R.string.reminder_status_fire,
-                            ReminderCenter.momentLabel(entry.nextAt));
-                }
-                return getString(entry.enabled ? R.string.reminder_status_nothing
-                        : R.string.reminder_status_off);
-            case ADJUSTMENT:
-                return entry.nextDate == null
-                        ? getString(R.string.reminder_status_adjust_none)
-                        : getString(R.string.reminder_status_adjust_next, entry.pendingCount,
-                                state.nextAdjustmentLabel);
-            case SEASON:
-                if (entry.nextDate == null) {
-                    return getString(R.string.reminder_status_season_pinned);
-                }
-                return getString(R.string.reminder_status_season_next,
-                        ReminderCenter.dateLabel(entry.nextDate, today),
-                        getString(StudySchedule.seasonForDate(entry.nextDate)
-                                == StudySchedule.SEASON_SUMMER
-                                ? R.string.study_season_summer : R.string.study_season_winter));
-            case UPDATE:
-            default:
-                return getString(R.string.reminder_status_update);
-        }
-    }
-
-    private int kindLabelRes(@NonNull ReminderCenter.Kind kind) {
-        switch (kind) {
-            case HOMEWORK:
-                return R.string.reminder_kind_homework;
-            case ADJUSTMENT:
-                return R.string.reminder_kind_adjustment;
-            case SEASON:
-                return R.string.reminder_kind_season;
-            case UPDATE:
-                return R.string.reminder_kind_update;
-            case CLASS:
-            default:
-                return R.string.reminder_kind_class;
-        }
     }
 
     /** 直达本应用的通知设置；ROM 不认这个入口时退回应用详情页。 */

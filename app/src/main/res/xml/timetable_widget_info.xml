@@ -19,6 +19,7 @@
     android:maxWidth="420dp"
     android:minHeight="140dp"
     android:minWidth="140dp"
+    android:previewImage="@drawable/preview_widget_today"
     android:previewLayout="@layout/widget_timetable"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="2"
