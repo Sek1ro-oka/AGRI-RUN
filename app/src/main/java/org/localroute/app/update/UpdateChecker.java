@@ -479,10 +479,16 @@ public final class UpdateChecker {
             if (line.matches("^[-\\s|:]+$")) {
                 continue;
             }
-            line = line.replaceAll("^#{1,6}\\s*", "")
+            line = line.replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", "")
+                    .replaceAll("^#{1,6}\\s*", "")
+                    .replaceAll("^>\\s*", "")
                     .replace("**", "")
+                    .replace("__", "")
+                    .replace("~~", "")
                     .replace("`", "")
                     .replaceAll("\\[([^]]+)]\\([^)]*\\)", "$1")
+                    .replaceAll("^[-*+]\\s+", "· ")
+                    .replaceAll("<[^>]+>", "")
                     .trim();
             if (line.isEmpty() || line.equals(previous)) {
                 continue;

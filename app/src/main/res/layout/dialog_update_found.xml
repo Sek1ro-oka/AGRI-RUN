@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 更新弹窗正文：版本行 + 清理后的说明摘要 + 完整说明入口 + 小字提示。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="@dimen/space_4xl"
+    android:paddingTop="@dimen/space_sm">
+
+    <TextView
+        android:id="@+id/textUpdateVersionLine"
+        style="@style/Text.Unloop.Meta"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+
+    <TextView
+        style="@style/Text.Unloop.Body"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_lg"
+        android:text="@string/home_update_notes_label"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/textUpdateNotes"
+        style="@style/Text.Unloop.Meta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_sm"
+        android:ellipsize="end"
+        android:maxLines="8" />
+
+    <TextView
+        android:id="@+id/linkUpdateNotes"
+        style="@style/Text.Unloop.Action"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_sm"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="@dimen/space_xs"
+        android:text="@string/home_update_notes_link"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/textUpdateCaption"
+        style="@style/Text.Unloop.Note"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_xs"
+        android:visibility="gone" />
+</LinearLayout>
