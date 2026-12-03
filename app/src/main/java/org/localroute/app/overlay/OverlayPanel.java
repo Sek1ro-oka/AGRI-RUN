@@ -37,6 +37,7 @@ import org.localroute.app.service.SimulationService;
 import org.localroute.app.settings.SpeedPresets;
 import org.localroute.app.settings.RunSpeedPreferences;
 import org.localroute.app.ui.CampusRunActivity;
+import org.localroute.app.ui.FinmoriMotion;
 import org.localroute.app.ui.MainActivity;
 import org.localroute.core.GeoPoint;
 import org.localroute.core.RunState;
@@ -84,6 +85,9 @@ public final class OverlayPanel {
     private static final int JOYSTICK_DP = 108;
     /** 折叠成小球的基准直径：够一根拇指按住，又不至于挡住半个屏幕。 */
     private static final int BALL_DP = 56;
+    /** 小球与面板互换时的进入过渡：从九成大小淡入，时长与全局淡入淡出一致。 */
+    private static final float FOLD_ENTER_SCALE = .9f;
+    private static final long FOLD_ENTER_MS = 160L;
     /** 按钮之间的水平间距。 */
     private static final int GAP_DP = 6;
     /** 三枚按钮加两处间距并排放下的宽度，上下两行以它为基准宽度。 */
@@ -140,6 +144,8 @@ public final class OverlayPanel {
     private boolean gestureAnnounced;
     private boolean joystickUnlocked;
     private boolean folded;
+    /** 折叠/展开的进入过渡是否还在走：走完之前再切一次就不重新淡入。 */
+    private boolean foldEntering;
     private float overlayScale = 1f;
     private int gear;
     private float moveX;
@@ -680,6 +686,26 @@ public final class OverlayPanel {
         int oldHeight = scaleHost.getMeasuredHeight();
         scaleHost.removeAllViews();
         attachContent();
+        if (FinmoriMotion.enabled()) {
+            // 容器把用户缩放直接写在它的子视图上，过渡做在容器自身两者才互不干扰；
+            // 容器的轴心在正中，正好是折叠前后保持不动的那个点。
+            // 过渡还没走完就又切一次：接着当前进度走，不要闪回全透明重新淡入。
+            if (!foldEntering) {
+                foldEntering = true;
+                scaleHost.setScaleX(FOLD_ENTER_SCALE);
+                scaleHost.setScaleY(FOLD_ENTER_SCALE);
+                scaleHost.setAlpha(0f);
+            }
+            scaleHost.animate().scaleX(1f).scaleY(1f).alpha(1f)
+                    .setDuration(FOLD_ENTER_MS).setInterpolator(FinmoriMotion.EASE_OUT)
+                    .withEndAction(() -> foldEntering = false).start();
+        } else {
+            scaleHost.animate().cancel();
+            scaleHost.setScaleX(1f);
+            scaleHost.setScaleY(1f);
+            scaleHost.setAlpha(1f);
+            foldEntering = false;
+        }
         scaleHost.post(() -> reanchorAfterFold(oldWidth, oldHeight));
     }
 
