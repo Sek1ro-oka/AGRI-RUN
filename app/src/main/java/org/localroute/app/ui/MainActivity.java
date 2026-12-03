@@ -41,6 +41,8 @@ import org.localroute.app.settings.OnboardingState;
 import org.localroute.app.study.ClassReminderScheduler;
 import org.localroute.app.study.CustomHomework;
 import org.localroute.app.study.CustomHomeworkStore;
+import org.localroute.app.study.ClassroomSpot;
+import org.localroute.app.study.ClassroomUnlock;
 import org.localroute.app.study.DayAdjustment;
 import org.localroute.app.study.HomeworkItem;
 import org.localroute.app.study.StudyHomeworkCache;
@@ -55,6 +57,7 @@ import org.localroute.app.update.UpdateManager;
 import org.localroute.app.update.UpdatePromptPolicy;
 import org.localroute.app.widget.TimetableWidgetPlan;
 import org.localroute.app.widget.TimetableWidgets;
+import org.localroute.core.GeoPoint;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -276,9 +279,64 @@ public class MainActivity extends AppCompatActivity {
 
         renderHero(session, plan.todayTotal(), pendingTotal, plan.notImported());
         renderNext(plan);
+        renderClassSpot(courses, schedule, semesterStart, totalWeeks, adjustments, nowMinutes);
         renderAfter(plan);
         renderHomework(due, session, pendingTotal);
         scheduleHomeFit();
+    }
+
+    /**
+     * 「马上要上的课」横幅：课前 10 分钟内或正在上课时，一行给出楼栋与一键定位入口。
+     *
+     * <p>未用激活码解锁时整条隐藏——教室坐标属于校内数据，和 A操/B操/衣锦 预设路线同一个开关。
+     * 楼栋认得出但坐标还没实测（学1–学9、学12–学19，见 #153）时仍然显示横幅，
+     * 但只提示「该楼坐标待补」，不假装能定位。
+     *
+     * <p>课名、时间、地点由上面的「下一节」大卡负责，这里只补大卡没有的动作，避免同一信息说两遍。
+     */
+    private void renderClassSpot(@NonNull List<TimetableCourse> courses,
+                                 @NonNull StudySchedule schedule,
+                                 @Nullable LocalDate semesterStart,
+                                 int totalWeeks,
+                                 @NonNull List<DayAdjustment> adjustments,
+                                 int nowMinutes) {
+        ClassroomSpot.Spot spot = ClassroomUnlock.isUnlocked(this)
+                ? ClassroomSpot.current(courses, schedule, semesterStart, totalWeeks, adjustments,
+                today, nowMinutes, ClassroomSpot.WINDOW_MINUTES)
+                : null;
+        if (spot == null) {
+            binding.cardClassSpot.setVisibility(View.GONE);
+            binding.cardClassSpot.setOnClickListener(null);
+            return;
+        }
+        String place = spot.building().isEmpty()
+                ? spot.course().location() : spot.building();
+        String shortLabel = getString(R.string.study_spot_short, place, spot.course().startPeriod());
+        StringBuilder text = new StringBuilder(spot.inProgress()
+                ? getString(R.string.home_spot_live, shortLabel)
+                : getString(R.string.home_spot_upcoming,
+                spot.minutesUntilStart(nowMinutes), shortLabel));
+        if (!spot.hasPoint()) {
+            text.append(" · ").append(getString(R.string.home_spot_missing_point));
+        }
+        String pageLabel = getString(R.string.study_spot_label, place,
+                spot.course().startPeriod(), spot.course().name());
+        binding.textClassSpot.setText(text.toString());
+        binding.buttonClassSpot.setVisibility(spot.hasPoint() ? View.VISIBLE : View.GONE);
+        binding.cardClassSpot.setClickable(spot.hasPoint());
+        binding.cardClassSpot.setVisibility(View.VISIBLE);
+        binding.cardClassSpot.setOnClickListener(spot.hasPoint()
+                ? view -> openClassSpot(spot, pageLabel)
+                : null);
+    }
+
+    /** 带着教室坐标打开虚拟定位页，并直接开始单点保持——一次点击就到教室。 */
+    private void openClassSpot(@NonNull ClassroomSpot.Spot spot, @NonNull String label) {
+        GeoPoint point = spot.point();
+        if (point == null) {
+            return;
+        }
+        startActivity(VirtualLocationActivity.intentFor(this, point, label, true));
     }
 
     /**

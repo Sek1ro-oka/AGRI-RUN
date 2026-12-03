@@ -503,6 +503,16 @@
     <string name="virtual_coord_source_wgs">按「纬度, 经度」直接识别，未联网</string>
     <string name="virtual_coord_source_gcj">识别自高德/腾讯链接，已从 GCJ-02 换算为 WGS-84</string>
     <string name="virtual_search_attr_coordinate">这一条来自你粘贴的坐标，没有联网查询</string>
+
+    <!-- 课前教室一键定位（Issue #150）：教室名只解析到楼栋，坐标见 ClassroomDirectory -->
+    <string name="virtual_spot_incoming">已按课表选好教室：%1$s</string>
+    <string name="home_spot_upcoming">%1$d 分钟后上课 · %2$s</string>
+    <string name="home_spot_live">正在上课 · %1$s</string>
+    <string name="home_spot_action">定位到教室</string>
+    <string name="home_spot_missing_point">该楼坐标待补，请手动选点</string>
+    <string name="study_reminder_action_locate">定位到教室</string>
+    <string name="study_spot_label">%1$s · 第%2$d节 %3$s</string>
+    <string name="study_spot_short">%1$s · 第%2$d节</string>
     <string name="campus_route_invalid">路线无效</string>
     <string name="campus_stopping">正在结束…</string>
     <string name="campus_hold_stopped">单点保持已结束</string>

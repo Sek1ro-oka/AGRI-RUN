@@ -1,6 +1,7 @@
 package org.localroute.app.ui;
 
 import android.Manifest;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -85,8 +86,34 @@ import java.util.concurrent.Executors;
  */
 public final class VirtualLocationActivity extends AppCompatActivity {
 
+    /** 首页/提醒卡「定位到教室」带过来的目标点；不带这两个值时页面照旧从当前位置或空状态开始。 */
+    public static final String EXTRA_TARGET_LAT = "org.localroute.app.extra.VIRTUAL_TARGET_LAT";
+    public static final String EXTRA_TARGET_LON = "org.localroute.app.extra.VIRTUAL_TARGET_LON";
+    /** 目标点的说明（如「教6 · 第3节 高等数学」）；只用于页面提示，不参与定位。 */
+    public static final String EXTRA_TARGET_LABEL = "org.localroute.app.extra.VIRTUAL_TARGET_LABEL";
+    /** true 表示打开页面后直接开始单点保持，不必再按一次「开始定位」。 */
+    public static final String EXTRA_AUTO_START = "org.localroute.app.extra.VIRTUAL_AUTO_START";
+
     private static final long SEARCH_DEBOUNCE_MS = 350L;
     private static final long LOCATE_TIMEOUT_MS = 8_000L;
+
+    /**
+     * 带目标点打开本页的 intent。
+     *
+     * @param autoStart true 时页面就绪后直接开始保持；目标说明只在页面上展示
+     */
+    @NonNull
+    public static Intent intentFor(@NonNull Context context, @NonNull GeoPoint target,
+                                   @Nullable String label, boolean autoStart) {
+        Intent intent = new Intent(context, VirtualLocationActivity.class);
+        intent.putExtra(EXTRA_TARGET_LAT, target.latitude());
+        intent.putExtra(EXTRA_TARGET_LON, target.longitude());
+        if (label != null && !label.isEmpty()) {
+            intent.putExtra(EXTRA_TARGET_LABEL, label);
+        }
+        intent.putExtra(EXTRA_AUTO_START, autoStart);
+        return intent;
+    }
 
     private ActivityVirtualLocationBinding binding;
     @Nullable
@@ -108,6 +135,11 @@ public final class VirtualLocationActivity extends AppCompatActivity {
     private boolean startRequested;
     /** 搜索模式：地图与选点信息让位，结果列表占满剩余空间，键盘弹出时仍可见。 */
     private boolean searchMode;
+    /** 首页/提醒卡带过来的目标说明，如「教6 · 第3节 高等数学」；只在页面上展示。 */
+    @Nullable
+    private String incomingLabel;
+    /** 页面就绪后是否自动开始保持（「一键定位到教室」，不必再按一次按钮）。 */
+    private boolean autoStartPending;
     private ActivityResultLauncher<String[]> permissionLauncher;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -205,6 +237,7 @@ public final class VirtualLocationActivity extends AppCompatActivity {
         if (snapshot.isActive() && snapshot.singlePoint() && snapshot.hasPosition()) {
             target = new GeoPoint(snapshot.latitude(), snapshot.longitude());
         }
+        applyIncomingTarget();
         if (hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
             GeoPoint cached = readCachedRealLocation();
             if (cached != null) {
@@ -250,6 +283,7 @@ public final class VirtualLocationActivity extends AppCompatActivity {
                     GeoPoint focus = target != null ? target
                             : new GeoPoint(CampusGeo.ANCHOR_LAT, CampusGeo.ANCHOR_LON);
                     mapHost.focusOn(focus);
+                    maybeAutoStart();
                 }
             } else {
                 binding.textMapStatus.setText(message);
@@ -329,8 +363,51 @@ public final class VirtualLocationActivity extends AppCompatActivity {
         return true;
     }
 
-    private void confirmPendingTarget() {
-        if (pendingTarget == null) {
+    /**
+     * 首页「即将上课」或课前提醒带过来的目标点。
+     *
+     * <p>只走 {@link #applyPoint(GeoPoint, boolean)}：空闲时只是预览，不会自己开始定位；
+     * 已经有单点保持时记成「待确认」，与用户在地图上点一下完全一致——
+     * 正在被其他应用读取的位置不该因为一次外部跳转就被挪走。
+     */
+    private void applyIncomingTarget() {
+        Intent intent = getIntent();
+        if (intent == null
+                || !intent.hasExtra(EXTRA_TARGET_LAT)
+                || !intent.hasExtra(EXTRA_TARGET_LON)) {
+            return;
+        }
+        double latitude = intent.getDoubleExtra(EXTRA_TARGET_LAT, Double.NaN);
+        double longitude = intent.getDoubleExtra(EXTRA_TARGET_LON, Double.NaN);
+        if (Double.isNaN(latitude) || Double.isNaN(longitude)) {
+            return;
+        }
+        GeoPoint point;
+        try {
+            point = new GeoPoint(latitude, longitude);
+        } catch (IllegalArgumentException invalid) {
+            DiagnosticLog.warn("虚拟定位收到非法目标点：" + latitude + "," + longitude);
+            return;
+        }
+        String label = intent.getStringExtra(EXTRA_TARGET_LABEL);
+        incomingLabel = label == null || label.isEmpty() ? null : label;
+        autoStartPending = intent.getBooleanExtra(EXTRA_AUTO_START, false) && !snapshot.isActive();
+        applyPoint(point, true);
+    }
+
+    /** 地图第一帧就绪后再自动开始，避免底图还没准备好就发定位命令。 */
+    private void maybeAutoStart() {
+        if (!autoStartPending) {
+            return;
+        }
+        autoStartPending = false;
+        if (snapshot.isActive() || target == null) {
+            return;
+        }
+        startHold();
+    }
+
+    private void confirmPendingTarget() {        if (pendingTarget == null) {
             return;
         }
         if (applyPointNow(pendingTarget)) {
@@ -922,6 +999,11 @@ public final class VirtualLocationActivity extends AppCompatActivity {
         binding.textVirtualHint.setText(pendingTarget != null ? R.string.virtual_hint_pending
                 : holdActive ? R.string.virtual_hint_move : R.string.virtual_hint);
         binding.textVirtualHint.setVisibility(routeActive ? View.GONE : View.VISIBLE);
+        // 从首页/提醒卡进来时说明这个点是按哪节课选的，用户不必再自己核对坐标。
+        boolean showSpot = incomingLabel != null && !routeActive;
+        binding.textSpotLabel.setText(incomingLabel == null ? ""
+                : getString(R.string.virtual_spot_incoming, incomingLabel));
+        binding.textSpotLabel.setVisibility(showSpot ? View.VISIBLE : View.GONE);
         if (pendingTarget != null && target != null) {
             binding.textVirtualTarget.setText(getString(R.string.virtual_target_pending,
                     CampusFormat.coordinates(target.latitude(), target.longitude()),

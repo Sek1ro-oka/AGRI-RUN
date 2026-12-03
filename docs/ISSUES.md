@@ -902,3 +902,27 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 740 条 0 失败（从 `build/test-results/**/TEST-*.xml` 汇总，较上一节 739 新增 1 条，`ClassReminderPlannerTest` 16→17）；`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，构建缓存命中），0 失败；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
 - **截图**：待补（真机：设置页条件行的显示与授权后消失）。
 - **未验证**：真机（授权后的准点性、HyperOS 下的实际触发时间、条件行点击后的系统页面）。
+
+## 2026-12-03 课前 ±10 分钟一键虚拟定位到教室（Issue #150，已实现待真机验证）
+
+需求来源：Issue #150「根据课前±10min的课程信息一键虚拟定位到对应教室（教室坐标通过激活码激活，参考 ZNLU）」。验收要点：教室名只精确到楼栋、不处理房号；上课前 10 分钟内（含正在上课）可从首页/提醒处一键把虚拟定位设到该楼坐标；未激活、楼栋认不出或坐标待补都要明确提示；纯逻辑有 JVM 单测。学院楼（学 1–学 9、学 12–学 19）缺实测坐标，按用户 2026-12-03 指示另开 #153「[选做] 补齐学院楼学1–学9、学12–学19 的楼栋坐标」，**不作为本 issue 验收项**。
+
+| 位置 | 内容 |
+| --- | --- |
+| `study/ClassroomDirectory`（新） | 纯 Java 楼栋表。`buildingOf(String)` 先归一化教室名（去空白、全角数字转半角、破折号统一、转小写），再只认开头的楼栋前缀：「教学主楼」优先于「教N」，`教1`–`教5` 合并为键 `教1-5`、`教6` 单列、`学N` 保留楼号；`hasPoint`/`pointOf`/`locate`/`points()`。已收录 5 个实测条目（教1-5、教6、教学主楼、学10、学11），其余学院楼「楼栋认得出但坐标为 null」 |
+| `study/ClassroomSpot`（新） | 纯 Java 选课。`current(courses,schedule,semesterStart,totalWeeks,adjustments,today,nowMinutes,windowMinutes)`：先用 `TimetableDay.classesOn` 取当天实际课程，跳过超出 `schedule.totalPeriods()` 的节次，按 `periodStartMinutes/periodEndMinutes` 算钟点；先选「开始时间落在 [现在, 现在+窗口]」里最近的一节，没有才兜底「正在上」的开始最晚那一节；`WINDOW_MINUTES=10`。`Spot` 暴露 `course/building/point/startMinutes/endMinutes/inProgress/minutesUntilStart/hasPoint`，`of(course,schedule,nowMinutes)` 给已知课程单算 |
+| `study/ClassroomUnlock`（新） | 复用 `PresetUnlock` 的 `campus_run` 偏好与 `presets_unlocked` 标记——同一个 ZNLU 码，不新增第二个激活入口；`isUnlocked(Context)`、`locate(Context,classroom)`（未激活返回 null） |
+| `ui/VirtualLocationActivity` | 新增 `intentFor(Context,GeoPoint,String label,boolean autoStart)` 与 `EXTRA_TARGET_LAT/LON/LABEL/AUTO_START`；`applyIncomingTarget()` 在 `onCreate` 里按 extras 调既有 `applyPoint(point,true)`（空闲只预览，单点保持中记成「待确认」），非法坐标 `DiagnosticLog.warn` 后忽略；`maybeAutoStart()` 等地图首帧就绪（`initialFocusDone` 分支）后才 `startHold()`；`render()` 增加 `textSpotLabel`「已按课表选好教室：…」 |
+| `ui/MainActivity` | `renderClassSpot(...)`：未解锁直接隐藏；`ClassroomSpot.current(...)` 命中后显示 `cardClassSpot` 横幅，插在「下一节」大卡与「之后」列表之间——即将上课「N 分钟后上课 · 楼栋 · 第X节」／正在上课「正在上课 · 楼栋 · 第X节」（课名、时间已由上面的大卡给出，横幅不再重复），坐标待补时追加「该楼坐标待补，请手动选点」并禁用点击；可定位时整条卡片点击 `openClassSpot` → `VirtualLocationActivity.intentFor(this, point, 完整标签, true)` |
+| `study/ClassReminderReceiver` | 课前提醒通知新增「定位到教室」action（`PendingIntent.getActivity`，请求码 `notificationId+1`，带 `FLAG_ACTIVITY_NEW_TASK`）；`locateIntent()` 只在教室真能查到坐标时返回 intent——未解锁、楼栋认不出、坐标待补都不挂按钮，避免点下去没反应 |
+| `res/layout/activity_main.xml` | 在「下一节」大卡 `cardHomeNext` 之后、「之后」卡 `cardHomeAfter` 之前新增 `cardClassSpot`（复用 `bg_campus_card` 描边卡片与 `minHeight=@dimen/touch_min`，默认 gone），内含 `textClassSpot` 与 `buttonClassSpot` |
+| `res/layout/activity_virtual_location.xml` | 底部卡片 `textVirtualTarget` 上方新增 `textSpotLabel`（默认 gone） |
+| `res/values/strings.xml` | 新增 `virtual_spot_incoming`、`home_spot_upcoming`、`home_spot_live`、`home_spot_action`、`home_spot_missing_point`、`study_reminder_action_locate`、`study_spot_label`、`study_spot_short` 共 8 条 |
+| 测试 | 新增 `ClassroomDirectoryTest`（8 例：教1–5 合并／教6 独立／教学主楼优先／学10 学11 共用主楼坐标／待补楼栋与认不出区分／未知名返回 null／全角数字与空格归一化／坐标表只含 5 个实测条目）与 `ClassroomSpotTest`（9 例：已有坐标／待补楼栋／认不出／窗口外 null／窗口边界含等号／兜底正在上／即将开始优先于正在上／忽略非当天／跳过超作息节次） |
+
+已知取舍：① 教室坐标只到楼栋，同一栋不同房间共用一点（#150 明确要求，误差允许）；② 坐标表编进 APK，激活码只是「默认不主动暴露」的本地开关，不加密、不联网上报，与 A操/B操/衣锦 预设路线同构；③ 首页横幅只在课前 10 分钟内出现，且只在解锁后出现——未解锁时整条隐藏而非显示「未激活」，不在首页暴露校内数据的存在；④ 楼栋认得出但坐标待补（学1–学9、学12–学19，见 #153）时横幅仍显示并提示「该楼坐标待补」，既不静默失败也不给假入口；⑤ 从首页/通知跳进虚拟定位页时，空闲状态只预览目标、由 `AUTO_START` 决定是否自动开始；单点保持中则按既有规则记成「待确认」，不因一次外部跳转就直接挪走别的应用正在读的位置；⑥ 自动开始仍等地图首帧就绪，模拟位置权限没配好时照旧走原有权限与提示流程，失败会留在错误态提示重试；⑦ 课表页本身没有额外加按钮，入口放在首页横幅与课前提醒通知（#150 的「首页/课表/提醒处」按其中一处即可满足）。
+
+验证（分口径）：
+
+- **自动化（本机，变基到含 #148/#152 的 main `e7755de` 上重跑）**：`:app:testDebugUnitTest` 757 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 921 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；app 较变基后基线 740 新增 17 条 = ClassroomDirectoryTest 8 + ClassroomSpotTest 9）；`:app:assembleDebug` BUILD SUCCESSFUL。
+- **未验证**：首页横幅与通知 action 的真实点击未在真机/模拟器上跑过（本机只有 JVM 测试与构建证据）；未配置 AMAP_KEY，高德后端未跑。

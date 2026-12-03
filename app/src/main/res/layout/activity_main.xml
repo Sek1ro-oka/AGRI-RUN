@@ -170,6 +170,40 @@
                         </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
+                <!-- 课前 ±10 分钟才出现：一行给出楼栋与「定位到教室」，不重复大卡里的课名。 -->
+                <LinearLayout
+                    android:id="@+id/cardClassSpot"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_sm"
+                    android:background="@drawable/bg_campus_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:minHeight="@dimen/touch_min"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="@dimen/space_md"
+                    android:visibility="gone">
+                    <TextView
+                        android:id="@+id/textClassSpot"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textColor="@color/fm_text"
+                        android:textSize="@dimen/text_label" />
+                    <TextView
+                        android:id="@+id/buttonClassSpot"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_sm"
+                        android:text="@string/home_spot_action"
+                        android:textColor="@color/fm_link"
+                        android:textSize="@dimen/text_label"
+                        android:textStyle="bold" />
+                </LinearLayout>
                 <!-- 之后：只列今天未结束与明天的课，更远的课由完整课表承接。 -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/cardHomeAfter"
