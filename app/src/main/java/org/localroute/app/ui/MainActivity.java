@@ -5,6 +5,10 @@ import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.AbsoluteSizeSpan;
+import android.text.style.ForegroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Toast;
@@ -24,14 +28,13 @@ import androidx.lifecycle.Lifecycle;
 import org.localroute.app.BuildConfig;
 import org.localroute.app.R;
 import org.localroute.app.databinding.ActivityMainBinding;
+import org.localroute.app.databinding.ItemHomeAfterRowBinding;
 import org.localroute.app.databinding.ItemHomeHomeworkRowBinding;
-import org.localroute.app.databinding.ItemHomeUpcomingDayBinding;
-import org.localroute.app.databinding.ItemHomeUpcomingRowBinding;
 import org.localroute.app.diagnostics.DiagnosticLog;
 import org.localroute.app.entry.HomeTarget;
 import org.localroute.app.home.HomeAgenda;
 import org.localroute.app.home.HomeGreeting;
-import org.localroute.app.home.HomeUpcoming;
+import org.localroute.app.home.HomeNext;
 import org.localroute.app.home.HomeworkDue;
 import org.localroute.app.overlay.OverlayHost;
 import org.localroute.app.settings.OnboardingState;
@@ -39,16 +42,17 @@ import org.localroute.app.study.CustomHomework;
 import org.localroute.app.study.CustomHomeworkStore;
 import org.localroute.app.study.DayAdjustment;
 import org.localroute.app.study.HomeworkItem;
-import org.localroute.app.study.SemesterCalendar;
 import org.localroute.app.study.StudyHomeworkCache;
 import org.localroute.app.study.StudySchedule;
 import org.localroute.app.study.StudySession;
 import org.localroute.app.study.StudySessionStore;
 import org.localroute.app.study.StudyTimetableStore;
+import org.localroute.app.study.TimetableColors;
 import org.localroute.app.study.TimetableCourse;
 import org.localroute.app.update.UpdateChecker;
 import org.localroute.app.update.UpdateManager;
 import org.localroute.app.update.UpdatePromptPolicy;
+import org.localroute.app.widget.TimetableWidgetPlan;
 import org.localroute.app.widget.TimetableWidgets;
 
 import java.io.IOException;
@@ -60,7 +64,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 首页：纯色问候 + 「接下来」跨天课程 + 待交作业。
+ * 首页：纯色问候 + 「下一节课」大卡 + 今明「之后」清单 + 待交作业。
  *
  * <p>它同时是启动页与桌面快捷方式的中转站（清单里只有本页 exported），所以 {@link HomeTarget}
  * 的转发留在这里；运行中与环境引导两张动态卡在「功能」页。
@@ -68,6 +72,12 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
 
     private static final int HOME_HOMEWORK_LIMIT = 2;
+    /** 「之后」课程的色点与课表页色块共用一套取色，同一门课在哪里都是同一个颜色。 */
+    private static final int[] COURSE_DOT_COLORS = {
+            R.color.study_block_mint_text, R.color.study_block_blue_text,
+            R.color.study_block_orange_text, R.color.study_block_violet_text,
+            R.color.study_block_rose_text
+    };
 
     private ActivityMainBinding binding;
     private boolean onboardingOpen;
@@ -77,12 +87,9 @@ public class MainActivity extends AppCompatActivity {
     private HomeTarget pendingTarget;
     private LocalDate today;
     private String[] weekdayLabels;
-    private final List<View> upcomingRows = new ArrayList<>();
-    private final List<UpcomingGroupViews> upcomingGroups = new ArrayList<>();
+    private final List<View> afterRows = new ArrayList<>();
     private final List<View> homeworkRows = new ArrayList<>();
-    private int upcomingHiddenBase;
-    private int upcomingTrimmed;
-    private String nextHiddenLabel;
+    private int afterTrimmed;
     private int homeworkTotal;
     private int fitRetries;
     private final Runnable fitPass = this::fitHome;
@@ -121,6 +128,7 @@ public class MainActivity extends AppCompatActivity {
         FinmoriMotion.press(binding.buttonHomeImport);
         FinmoriMotion.press(binding.buttonHomeworkEmpty);
         FinmoriMotion.press(binding.buttonHomeworkAll);
+        FinmoriMotion.press(binding.cardHomeNext);
         FinmoriNav.bind(this, binding.bottomNav, FinmoriNav.Tab.HOME);
         OverlayHost.get(this).restore();
         // 只认冷启动那一次：进程被杀后恢复时不该把用户又甩进别的页面。
@@ -258,13 +266,13 @@ public class MainActivity extends AppCompatActivity {
         LocalTime clock = LocalTime.now();
         int nowMinutes = clock.getHour() * 60 + clock.getMinute();
 
-        HomeUpcoming.Feed feed = HomeUpcoming.of(courses, schedule, semesterStart, totalWeeks,
-                adjustments, today, nowMinutes, HomeUpcoming.DEFAULT_LIMIT);
+        HomeNext.Plan plan = HomeNext.of(courses, schedule, semesterStart, totalWeeks,
+                adjustments, today, nowMinutes);
         List<HomeworkDue.Item> due = HomeworkDue.upcoming(tasks, today, HomeworkDue.HORIZON_DAYS);
-        int week = SemesterCalendar.teachingWeek(semesterStart, today, totalWeeks);
 
-        renderHero(session, feed.todayTotal(), due.size(), feed.notImported());
-        renderUpcoming(feed, week, nowMinutes);
+        renderHero(session, plan.todayTotal(), due.size(), plan.notImported());
+        renderNext(plan);
+        renderAfter(plan);
         renderHomework(due, session);
         scheduleHomeFit();
     }
@@ -333,174 +341,158 @@ public class MainActivity extends AppCompatActivity {
         binding.textHomeGreetingSub.setText(subRes);
     }
 
-    private void renderUpcoming(@NonNull HomeUpcoming.Feed feed, int week, int nowMinutes) {
-        binding.agendaList.removeAllViews();
-        upcomingRows.clear();
-        upcomingGroups.clear();
-        upcomingTrimmed = 0;
-        upcomingHiddenBase = feed.nextHiddenCount();
-        nextHiddenLabel = feed.nextHiddenDate() == null ? null
-                : nextHiddenDayLabel(feed.nextHiddenDate());
-        binding.textUpcomingMeta.setText(week > 0
-                ? getString(R.string.home_upcoming_meta_week, week,
-                StudySchedule.formatMinutes(nowMinutes))
-                : getString(R.string.home_upcoming_meta,
-                StudySchedule.formatMinutes(nowMinutes)));
-
-        boolean empty = feed.empty();
-        binding.agendaList.setVisibility(empty ? View.GONE : View.VISIBLE);
-        binding.agendaEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
-        if (empty) {
-            renderUpcomingEmpty(feed);
-            binding.textHomeAgendaCount.setText("");
-            binding.textHomeAgendaCount.setVisibility(View.GONE);
+    /** 下一节课大卡：正在上课时展示当前课与剩余分钟，否则展示下一节与倒计时。 */
+    private void renderNext(@NonNull HomeNext.Plan plan) {
+        TimetableWidgetPlan.Slot hero = plan.notImported() ? null : plan.hero();
+        binding.nextContent.setVisibility(hero != null ? View.VISIBLE : View.GONE);
+        binding.nextEmpty.setVisibility(hero != null ? View.GONE : View.VISIBLE);
+        if (hero == null) {
+            binding.textNextLabel.setText(R.string.home_next_label_next);
+            binding.textNextDay.setText("");
+            binding.buttonHomeImport.setVisibility(View.GONE);
+            if (plan.notImported()) {
+                binding.textHomeEmptyTitle.setText(R.string.home_agenda_no_timetable);
+                binding.buttonHomeImport.setVisibility(View.VISIBLE);
+            } else if (plan.semesterDone()) {
+                binding.textHomeEmptyTitle.setText(R.string.home_next_semester_done);
+            } else if (plan.todayClosed()) {
+                binding.textHomeEmptyTitle.setText(R.string.home_upcoming_today_closed);
+            } else if (plan.todayDone()) {
+                binding.textHomeEmptyTitle.setText(R.string.home_agenda_all_done);
+            } else {
+                binding.textHomeEmptyTitle.setText(R.string.home_next_none);
+            }
+            binding.cardHomeNext.setOnClickListener(null);
             return;
         }
+        binding.textNextLabel.setText(plan.heroLive()
+                ? R.string.home_next_label_live : R.string.home_next_label_next);
+        binding.textNextDay.setText(nextDayLabel(hero.day()));
+        binding.textNextTitle.setText(hero.course().name());
+        binding.textNextTime.setText(getString(R.string.home_next_time,
+                hero.startLabel(), hero.endLabel(), periodLabel(hero.course())));
+        String place = placeLine(hero.course());
+        binding.textNextPlace.setText(place);
+        binding.textNextPlace.setVisibility(place.isEmpty() ? View.GONE : View.VISIBLE);
+        binding.textNextPill.setText(plan.heroLive()
+                ? getString(R.string.home_next_live_pill, countdownText(plan.heroMinutes()))
+                : getString(R.string.home_next_pill, countdownText(plan.heroMinutes())));
+        binding.cardHomeNext.setOnClickListener(v -> HomeTarget.TIMETABLE.open(this));
+    }
 
+    @NonNull
+    private String nextDayLabel(@NonNull LocalDate day) {
+        long offset = day.toEpochDay() - today.toEpochDay();
+        String weekday = weekdayLabels[day.getDayOfWeek().getValue() - 1];
+        if (offset == 0) {
+            return getString(R.string.home_next_day_today, weekday);
+        }
+        if (offset == 1) {
+            return getString(R.string.home_next_day_tomorrow, weekday);
+        }
+        return getString(R.string.home_next_day_other, weekday, day.getMonthValue(),
+                day.getDayOfMonth());
+    }
+
+    @NonNull
+    private String periodLabel(@NonNull TimetableCourse course) {
+        return course.startPeriod() == course.endPeriod()
+                ? getString(R.string.home_next_period_single, course.startPeriod())
+                : getString(R.string.home_next_period_range, course.startPeriod(),
+                course.endPeriod());
+    }
+
+    @NonNull
+    private static String placeLine(@NonNull TimetableCourse course) {
+        boolean hasPlace = !course.location().isEmpty();
+        boolean hasTeacher = !course.teacher().isEmpty();
+        if (hasPlace && hasTeacher) {
+            return course.location() + " · " + course.teacher();
+        }
+        return hasPlace ? course.location() : course.teacher();
+    }
+
+    /**
+     * 分钟数 → 口语时长：不足 1 小时说分钟，不足 1 天说小时（零头为 0 就不说分），更久说天。
+     * 倒计时只精确到分钟，凑不到 1 分钟统一说「不到 1 分钟」，免得出现「还有 0 分钟」。
+     */
+    @NonNull
+    private String countdownText(long minutes) {
+        if (minutes <= 0) {
+            return getString(R.string.home_duration_soon);
+        }
+        if (minutes < 60) {
+            return getString(R.string.home_duration_minutes, minutes);
+        }
+        long hours = minutes / 60;
+        long rest = minutes % 60;
+        if (hours < 24) {
+            return rest == 0 ? getString(R.string.home_duration_hours, hours)
+                    : getString(R.string.home_duration_hours_minutes, hours, rest);
+        }
+        long days = hours / 24;
+        long leftHours = hours % 24;
+        return leftHours == 0 ? getString(R.string.home_duration_days, days)
+                : getString(R.string.home_duration_days_hours, days, leftHours);
+    }
+
+    /** 「之后」：今明两天一行一课，色点沿用课表页取色；未导入课表时整卡不出现。 */
+    private void renderAfter(@NonNull HomeNext.Plan plan) {
+        binding.afterList.removeAllViews();
+        afterRows.clear();
+        afterTrimmed = 0;
+        binding.cardHomeAfter.setVisibility(plan.notImported() ? View.GONE : View.VISIBLE);
+        if (plan.notImported()) {
+            return;
+        }
+        boolean empty = plan.after().isEmpty();
+        binding.afterList.setVisibility(empty ? View.GONE : View.VISIBLE);
+        binding.textAfterEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
         LayoutInflater inflater = LayoutInflater.from(this);
-        for (HomeUpcoming.DayGroup group : feed.groups()) {
-            ItemHomeUpcomingDayBinding header = ItemHomeUpcomingDayBinding.inflate(
-                    inflater, binding.agendaList, false);
-            header.textUpcomingDayTitle.setText(dayTitle(group.date()));
-            header.textUpcomingDayCount.setText(dayCountLabel(group));
-            int titleColor = group.closed() ? R.color.fm_warning
-                    : group.date().equals(today) ? R.color.fm_link : R.color.fm_text;
-            int countColor = group.closed() ? R.color.fm_warning : R.color.fm_text_secondary;
-            header.textUpcomingDayTitle.setTextColor(ContextCompat.getColor(this, titleColor));
-            header.textUpcomingDayCount.setTextColor(ContextCompat.getColor(this, countColor));
-            binding.agendaList.addView(header.getRoot());
-            UpcomingGroupViews groupViews = new UpcomingGroupViews(header.getRoot(), group.closed());
-            for (HomeAgenda.Item item : group.items()) {
-                ItemHomeUpcomingRowBinding row = ItemHomeUpcomingRowBinding.inflate(
-                        inflater, binding.agendaList, false);
-                bindUpcomingRow(row, item);
-                binding.agendaList.addView(row.getRoot());
-                groupViews.rows.add(row.getRoot());
-                upcomingRows.add(row.getRoot());
-            }
-            upcomingGroups.add(groupViews);
+        for (HomeAgenda.Item item : plan.after()) {
+            ItemHomeAfterRowBinding row = ItemHomeAfterRowBinding.inflate(
+                    inflater, binding.afterList, false);
+            bindAfterRow(row, item);
+            binding.afterList.addView(row.getRoot());
+            afterRows.add(row.getRoot());
         }
-        updateUpcomingFooter();
+        updateAfterFooter();
     }
 
-    private void renderUpcomingEmpty(@NonNull HomeUpcoming.Feed feed) {
-        binding.agendaList.setVisibility(View.GONE);
-        binding.agendaEmpty.setVisibility(View.VISIBLE);
-        binding.buttonHomeImport.setVisibility(View.GONE);
-        if (feed.notImported()) {
-            binding.textHomeEmptyTitle.setText(R.string.home_agenda_no_timetable);
-            binding.buttonHomeImport.setText(R.string.home_agenda_import_action);
-            binding.buttonHomeImport.setVisibility(View.VISIBLE);
-        } else if (feed.todayClosed()) {
-            binding.textHomeEmptyTitle.setText(R.string.home_upcoming_today_closed);
-        } else if (feed.todayFinished() > 0) {
-            binding.textHomeEmptyTitle.setText(R.string.home_agenda_all_done);
-        } else {
-            binding.textHomeEmptyTitle.setText(R.string.home_upcoming_empty);
+    private void bindAfterRow(@NonNull ItemHomeAfterRowBinding row,
+                              @NonNull HomeAgenda.Item item) {
+        SpannableStringBuilder body = new SpannableStringBuilder(item.title());
+        String place = item.course().location();
+        if (!place.isEmpty()) {
+            int start = body.length();
+            body.append("  ").append(place);
+            int end = body.length();
+            body.setSpan(new ForegroundColorSpan(ContextCompat.getColor(this, R.color.fm_muted)),
+                    start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            body.setSpan(new AbsoluteSizeSpan(
+                    getResources().getDimensionPixelSize(R.dimen.text_caption)),
+                    start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
-    }
-
-    private void bindUpcomingRow(@NonNull ItemHomeUpcomingRowBinding row,
-                                 @NonNull HomeAgenda.Item item) {
-        row.textUpcomingTime.setText(item.timeLabel());
-        row.textUpcomingTitle.setText(item.title());
-        row.textUpcomingMeta.setText(item.subtitle());
-        row.textUpcomingMeta.setVisibility(item.subtitle().isEmpty() ? View.GONE : View.VISIBLE);
-
-        int tagText;
-        int tagColor = R.color.fm_muted;
-        boolean solid = false;
-        switch (item.classState()) {
-            case LIVE:
-                tagText = R.string.home_class_live;
-                tagColor = R.color.fm_link;
-                solid = true;
-                break;
-            case DONE:
-                tagText = R.string.home_class_done;
-                break;
-            default:
-                tagText = R.string.home_class_upcoming;
-                break;
-        }
-        row.textUpcomingTag.setText(tagText);
-        row.textUpcomingTag.setTextColor(ContextCompat.getColor(this, tagColor));
-        row.textUpcomingTag.setBackgroundResource(solid
-                ? R.drawable.bg_home_tag_solid : R.drawable.bg_home_tag_outline);
-
-        boolean evening = item.minutes() >= 18 * 60;
-        int tone = ContextCompat.getColor(this, evening ? R.color.fm_warning : R.color.fm_link);
-        row.viewUpcomingBar.setBackgroundTintList(ColorStateList.valueOf(tone));
-        row.textUpcomingTime.setTextColor(ContextCompat.getColor(this,
-                evening ? R.color.fm_warning : R.color.fm_text));
-        row.getRoot().setContentDescription(item.timeLabel() + " " + item.title()
-                + " " + getString(tagText));
+        row.textAfterBody.setText(body);
+        String day = getString(item.day().equals(today) ? R.string.home_day_today
+                : R.string.home_day_tomorrow);
+        row.textAfterTime.setText(day + " " + item.timeLabel());
+        int color = ContextCompat.getColor(this, COURSE_DOT_COLORS[
+                TimetableColors.indexFor(item.course(), COURSE_DOT_COLORS.length)]);
+        row.viewAfterDot.setBackgroundTintList(ColorStateList.valueOf(color));
+        row.getRoot().setContentDescription(item.title() + " " + day + " " + item.timeLabel());
         row.getRoot().setOnClickListener(v -> HomeTarget.TIMETABLE.open(this));
         FinmoriMotion.press(row.getRoot());
     }
 
-    @NonNull
-    private String dayTitle(@NonNull LocalDate day) {
-        long offset = day.toEpochDay() - today.toEpochDay();
-        String weekday = weekdayLabels[day.getDayOfWeek().getValue() - 1];
-        if (offset == 0) {
-            return getString(R.string.home_upcoming_today, weekday, day.getDayOfMonth());
-        }
-        if (offset == 1) {
-            return getString(R.string.home_upcoming_tomorrow, weekday, day.getDayOfMonth());
-        }
-        if (day.getYear() == today.getYear() && day.getMonthValue() == today.getMonthValue()) {
-            return getString(R.string.home_upcoming_weekday, weekday, day.getDayOfMonth());
-        }
-        return getString(R.string.home_upcoming_other_month, day.getMonthValue(),
-                day.getDayOfMonth(), weekday);
-    }
-
-    @NonNull
-    private String dayCountLabel(@NonNull HomeUpcoming.DayGroup group) {
-        if (group.closed()) {
-            return getString(R.string.home_upcoming_closed);
-        }
-        if (group.date().equals(today)) {
-            return group.finished() > 0
-                    ? getString(R.string.home_upcoming_today_counts, group.finished(),
-                    group.remaining())
-                    : getString(R.string.home_upcoming_today_remaining, group.remaining());
-        }
-        return getString(R.string.home_upcoming_day_count, group.remaining());
-    }
-
-    @NonNull
-    private String nextHiddenDayLabel(@NonNull LocalDate date) {
-        long offset = date.toEpochDay() - today.toEpochDay();
-        if (offset == 0) {
-            return getString(R.string.home_day_today);
-        }
-        if (offset == 1) {
-            return getString(R.string.home_day_tomorrow);
-        }
-        String weekday = weekdayLabels[date.getDayOfWeek().getValue() - 1];
-        if (date.getYear() == today.getYear() && date.getMonthValue() == today.getMonthValue()) {
-            return getString(R.string.home_upcoming_next_weekday, weekday);
-        }
-        return getString(R.string.home_upcoming_next_date, date.getMonthValue(),
-                date.getDayOfMonth());
-    }
-
-    private void updateUpcomingFooter() {
-        int hidden = upcomingHiddenBase + upcomingTrimmed;
-        if (hidden <= 0) {
+    private void updateAfterFooter() {
+        if (afterTrimmed <= 0) {
             binding.textHomeAgendaCount.setText("");
             binding.textHomeAgendaCount.setVisibility(View.GONE);
             return;
         }
         binding.textHomeAgendaCount.setVisibility(View.VISIBLE);
-        if (upcomingTrimmed > 0) {
-            binding.textHomeAgendaCount.setText(R.string.home_upcoming_more_trimmed);
-        } else {
-            binding.textHomeAgendaCount.setText(getString(R.string.home_upcoming_more,
-                    nextHiddenLabel, hidden));
-        }
+        binding.textHomeAgendaCount.setText(getString(R.string.home_after_more, afterTrimmed));
     }
 
     /** 待交作业只占两行；没有内容时保留空态卡，不整块消失。 */
@@ -577,8 +569,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * 固定六节 + 两条作业是目标；只在屏幕真的放不下时从尾部收课程，再收作业。
-     * 被收掉的条数写进底部「还有 N 节/份」，而不是让内容被裁掉或整页被迫滚动。
+     * 下一节课大卡 + 今明课程 + 两条作业是目标；只在屏幕真的放不下时从尾部收「之后」的课程，
+     * 再收作业。被收掉的条数写进底部「还有 N 节/份」，而不是让内容被裁掉或整页被迫滚动。
      */
     private void fitHome() {
         if (binding == null) {
@@ -587,7 +579,7 @@ public class MainActivity extends AppCompatActivity {
         int viewport = binding.homeScroll.getHeight();
         int content = binding.homeContent.getHeight();
         if (viewport <= 0 || (content <= 0
-                && (!upcomingRows.isEmpty() || !homeworkRows.isEmpty()))) {
+                && (!afterRows.isEmpty() || !homeworkRows.isEmpty()))) {
             if (fitRetries < 3) {
                 fitRetries++;
                 binding.homeScroll.post(fitPass);
@@ -598,9 +590,9 @@ public class MainActivity extends AppCompatActivity {
             fitRetries = 0;
             return;
         }
-        if (!upcomingRows.isEmpty()) {
-            trimLastUpcomingRow();
-            updateUpcomingFooter();
+        if (!afterRows.isEmpty()) {
+            trimLastAfterRow();
+            updateAfterFooter();
             binding.homeScroll.post(fitPass);
             return;
         }
@@ -613,23 +605,13 @@ public class MainActivity extends AppCompatActivity {
         fitRetries = 0;
     }
 
-    private void trimLastUpcomingRow() {
-        if (upcomingRows.isEmpty()) {
+    private void trimLastAfterRow() {
+        if (afterRows.isEmpty()) {
             return;
         }
-        View row = upcomingRows.remove(upcomingRows.size() - 1);
-        binding.agendaList.removeView(row);
-        upcomingTrimmed++;
-        for (int i = upcomingGroups.size() - 1; i >= 0; i--) {
-            UpcomingGroupViews group = upcomingGroups.get(i);
-            if (group.rows.remove(row)) {
-                if (group.rows.isEmpty() && !group.closed) {
-                    binding.agendaList.removeView(group.header);
-                    upcomingGroups.remove(i);
-                }
-                return;
-            }
-        }
+        View row = afterRows.remove(afterRows.size() - 1);
+        binding.afterList.removeView(row);
+        afterTrimmed++;
     }
 
     private void trimLastHomeworkRow() {
@@ -645,17 +627,6 @@ public class MainActivity extends AppCompatActivity {
         if (dayOffset == 1) return getString(R.string.home_day_tomorrow);
         LocalDate day = today.plusDays(dayOffset);
         return day.getMonthValue() + "-" + day.getDayOfMonth();
-    }
-
-    private static final class UpcomingGroupViews {
-        final View header;
-        final boolean closed;
-        final List<View> rows = new ArrayList<>();
-
-        UpcomingGroupViews(View header, boolean closed) {
-            this.header = header;
-            this.closed = closed;
-        }
     }
 
     /** 课表统一走教务导入这条既有链路，不在首页另造一套绑定。 */

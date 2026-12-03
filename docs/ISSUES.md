@@ -792,3 +792,24 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 646 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 810 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；app 较基线 613 新增 33 条 = RouteDraftEditorTest 16 + VertexPickerTest 11 + PinRevealPlanTest 6）；`:app:assembleDebug` BUILD SUCCESSFUL。
 - **模拟器实测（1080×1920 @480dpi = 360×640dp，MapLibre 栅格底图）**：点图钉头部可选中且不再新增节点；选中后工具条展开会把蓝钉自动平移到条下方完整露出；点工具条空白区域不再穿透加点；「撤销」取消待定插入、再点已选节点取消选中均正常；方向键实测 144px（48dp）宽，工具条右缘 1020/1080 内，无裁切。
 - **未验证**：高德后端未实测（本机未配置 AMAP_KEY）——两个后端现共用 `RoutePinIcon` 位图、底部锚点与同一套命中尺寸，属静态核对；真机上的地图引擎差异仍待复验。
+
+## 2026-12-03 首页：下一节课大卡 + 今明「之后」（用户确认 C 方案，模拟器已验证）
+
+需求来源：首页 C+（固定六节跨天课程）实机反馈「差点意思、不直观」——所有行同权重、满屏「未开始」、只有开始时间、底部「周四还有 N 节」指下周四却易误读成明天。先在可视化里并排对比现状与三个方案，用户选定 C：首屏只回答「下一节课几点、在哪、还有多久」，其余课程收成紧凑列表；「之后」参照双日小组件的动态显示逻辑，只列今天未结束与明天的课，不再铺到下周。
+
+| 位置 | 内容 |
+| --- | --- |
+| `home/HomeNext`（新） | 纯 Java 计划：大卡复用 `TimetableWidgetPlan` 状态机（正在上课→当前课+剩余分钟；否则向未来 7 天找第一节；未导入/学期结束/今天放假/今天上完分别标记）；「之后」= 今天未结束 + 明天，按引用+日期+开始分钟剔除大卡那节（重复课程只剔第一次）；`HomeNextTest` 9 例 |
+| `home/HomeAgenda` | `Item` 扩展携带 `day/course/endMinutes/endLabel`，供跨天清单区分今明、取色与节次；原有行为不变 |
+| `ui/MainActivity` | 「接下来」跨天列表替换为大卡 + 「之后」；倒计时中文在界面层组装（分钟/小时/天，0 分钟说「不到 1 分钟」）；色点用 `TimetableColors.indexFor` + `study_block_*_text`，与课表页同课同色；未导入时「之后」整卡隐藏、大卡给「去导入」；自适应收行先收「之后」尾部再收作业，底部「今明还有 N 节，见完整课表 →」；大卡在空态不响应点击 |
+| 布局/资源 | 新增 `item_home_after_row`、`bg_home_after_dot`；大卡用 `fm_surface_alt` 绿底 + `text_page_title` 课名 + `bg_home_pill` 倒计时；删除 `item_home_upcoming_day/row`、`bg_home_upcoming_bar`、`bg_home_tag_outline/solid` 与「未开始/已结束/进行中」「第 N 周 · 现在 HH:mm」「还有 N 节/更多课」等旧文案 |
+| 测试 | `HomeUpcomingTest`/`HomeUpcomingUiTest` 删除，替换为 `HomeNextTest`（9 例）与 `HomeNextUiTest`（大卡与计划层逐字一致、「之后」行数不超过今明清单、无「未开始」、首屏不裁切、空态保留导入入口并截图）；`CampusWorkspaceTest` 首页卡片断言改为 `cardHomeNext` |
+
+已知取舍：①「之后」只有今明两天——周五晚下一节在下周一、今明清单为空属预期，更远的课由「完整课表 →」承接；② 首屏不滚动的承诺不变，放不下的行从尾部收进底部计数；③ 倒计时精确到分钟，靠 onResume 重算，不做秒级 ticker；④ 正在上课时大卡展示当前课而非下一节，与小组件一致；⑤ 作业卡不变。
+
+验证（分口径）：
+
+- **自动化**：`:app:testDebugUnitTest` 737 条 0 失败（新增 `HomeNextTest` 9 条，替换原 `HomeUpcomingTest` 12 条）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings；`git diff --check` 通过。
+- **模拟器（Android 15）**：`HomeNextUiTest` 2 例在浅色、深色下分别通过；`CampusWorkspaceTest` 11/12，`overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），在干净 upstream/main（19bfde2）worktree 单独复跑同一用例同样失败，判定存量/环境问题，与本次无关。
+- **截图**：深色、浅色、空态各一张，本地复核，不入仓库。
+- **未验证**：真机。

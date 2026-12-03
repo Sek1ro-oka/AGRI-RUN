@@ -1,25 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/rowUpcomingDay"
+    android:id="@+id/rowHomeAfter"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:minHeight="@dimen/home_row_height"
     android:orientation="horizontal"
-    android:paddingTop="@dimen/space_md"
-    android:paddingBottom="@dimen/space_hair"
-    android:gravity="center_vertical">
+    android:gravity="center_vertical"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground">
+    <View
+        android:id="@+id/viewAfterDot"
+        android:layout_width="@dimen/space_md"
+        android:layout_height="@dimen/space_md"
+        android:background="@drawable/bg_home_after_dot" />
     <TextView
-        android:id="@+id/textUpcomingDayTitle"
+        android:id="@+id/textAfterBody"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
+        android:layout_marginStart="@dimen/space_sm"
         android:textColor="@color/fm_text"
-        android:textSize="@dimen/text_label"
-        android:textStyle="bold"
+        android:textSize="@dimen/text_meta"
         android:maxLines="1"
         android:ellipsize="end" />
     <TextView
-        android:id="@+id/textUpcomingDayCount"
+        android:id="@+id/textAfterTime"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/space_sm"
