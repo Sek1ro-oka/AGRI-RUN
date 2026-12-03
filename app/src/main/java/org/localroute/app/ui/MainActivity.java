@@ -269,19 +269,18 @@ public class MainActivity extends AppCompatActivity {
         HomeNext.Plan plan = HomeNext.of(courses, schedule, semesterStart, totalWeeks,
                 adjustments, today, nowMinutes);
         List<HomeworkDue.Item> due = HomeworkDue.upcoming(tasks, today, HomeworkDue.HORIZON_DAYS);
+        int pendingTotal = HomeworkDue.pendingTotal(tasks, today);
 
-        renderHero(session, plan.todayTotal(), due.size(), plan.notImported());
+        renderHero(session, plan.todayTotal(), pendingTotal, plan.notImported());
         renderNext(plan);
         renderAfter(plan);
-        renderHomework(due, session);
+        renderHomework(due, session, pendingTotal);
         scheduleHomeFit();
     }
 
     /**
-     * 学习通缓存与自建作业合成同一份待办。
-     *
-     * <p>首页「待交作业」按截止时间排，只收有截止时间的条目；无截止时间的待完成
-     * 留在作业页兜底展示，不把首页计数撑大。
+     * 学习通缓存与自建作业合成同一份待办，没填截止时间的也收进来：
+     * 它们计入首页「N 份作业」，在清单里排最后并标「未标注截止时间」。
      */
     private List<HomeworkDue.Task> loadTasks(StudySession session) {
         List<HomeworkDue.Task> tasks = new ArrayList<>();
@@ -289,18 +288,12 @@ public class MainActivity extends AppCompatActivity {
             StudyHomeworkCache cache = StudyHomeworkCache.load(this, session.uid());
             if (cache != null) {
                 for (HomeworkItem item : cache.items) {
-                    if (item.deadlineEpochMillis() <= 0L) {
-                        continue;
-                    }
                     tasks.add(new HomeworkDue.Task(item.title(), item.courseName(),
                             item.deadlineEpochMillis(), item.status()));
                 }
             }
         }
         for (CustomHomework item : CustomHomeworkStore.load(this)) {
-            if (item.deadlineEpochMillis() <= 0L) {
-                continue;
-            }
             tasks.add(new HomeworkDue.Task(item.title(), getString(R.string.home_task_custom),
                     item.deadlineEpochMillis(), HomeworkItem.Status.PENDING));
         }
@@ -497,10 +490,10 @@ public class MainActivity extends AppCompatActivity {
 
     /** 待交作业只占两行；没有内容时保留空态卡，不整块消失。 */
     private void renderHomework(@NonNull List<HomeworkDue.Item> due,
-                                @Nullable StudySession session) {
+                                @Nullable StudySession session, int pendingTotal) {
         binding.homeworkList.removeAllViews();
         homeworkRows.clear();
-        homeworkTotal = due.size();
+        homeworkTotal = pendingTotal;
         binding.cardHomework.setVisibility(View.VISIBLE);
         boolean empty = due.isEmpty();
         binding.homeworkList.setVisibility(empty ? View.GONE : View.VISIBLE);
@@ -509,10 +502,22 @@ public class MainActivity extends AppCompatActivity {
         if (empty) {
             binding.textHomeworkSection.setText(R.string.home_homework_section);
             boolean unbound = session == null;
-            binding.textHomeworkEmpty.setText(unbound
-                    ? R.string.home_bind_title : R.string.home_homework_empty_title);
             binding.buttonHomeworkEmpty.setText(unbound
                     ? R.string.home_bind_action : R.string.home_homework_view_action);
+            if (unbound) {
+                binding.textHomeworkEmpty.setText(R.string.home_bind_title);
+            } else if (pendingTotal > 0) {
+                // 窗口外还有作业：说清是 7 天内没有，而不是真的没有。
+                binding.textHomeworkEmpty.setText(getString(R.string.home_homework_empty_window,
+                        HomeworkDue.HORIZON_DAYS));
+            } else {
+                binding.textHomeworkEmpty.setText(R.string.home_homework_empty_title);
+            }
+            // 第二行与顶部计数同源：未绑定但自建作业在窗口外时，顶部已算进「N 份作业」。
+            binding.textHomeworkEmptyMore.setVisibility(pendingTotal > 0 ? View.VISIBLE : View.GONE);
+            if (pendingTotal > 0) {
+                binding.textHomeworkEmptyMore.setText(pendingMoreText(pendingTotal));
+            }
             binding.textHomeworkFoot.setText("");
             binding.textHomeworkFoot.setVisibility(View.GONE);
             return;
@@ -549,6 +554,17 @@ public class MainActivity extends AppCompatActivity {
             return getString(R.string.home_task_undated);
         }
         return dayLabel(item.dayOffset()) + " " + item.timeLabel();
+    }
+
+    /** 「还有 N 份作业待完成」：只给数字上品牌色。 */
+    private CharSequence pendingMoreText(int count) {
+        String raw = getString(R.string.home_homework_empty_more, count);
+        SpannableStringBuilder text = new SpannableStringBuilder(raw);
+        String digits = String.valueOf(count);
+        int start = raw.indexOf(digits);
+        text.setSpan(new ForegroundColorSpan(ContextCompat.getColor(this, R.color.fm_brand)),
+                start, start + digits.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return text;
     }
 
     private void updateHomeworkFooter() {

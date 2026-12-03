@@ -67,6 +67,8 @@
     <string name="home_homework_more">还有 %1$d 份</string>
     <string name="home_homework_section">待交作业</string>
     <string name="home_homework_empty_title">暂无待交作业</string>
+    <string name="home_homework_empty_window">未来 %1$d 天内没有截止的作业</string>
+    <string name="home_homework_empty_more">还有 %1$d 份作业待完成</string>
     <string name="home_homework_view_action">查看作业</string>
     <string name="home_day_today">今天</string>
     <string name="home_day_tomorrow">明天</string>

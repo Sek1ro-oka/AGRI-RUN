@@ -292,15 +292,26 @@
                             android:gravity="center_vertical"
                             android:orientation="horizontal"
                             android:visibility="gone">
-                            <TextView
-                                android:id="@+id/textHomeworkEmpty"
+                            <LinearLayout
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:textColor="@color/fm_text"
-                                android:textSize="@dimen/text_meta"
-                                android:maxLines="1"
-                                android:ellipsize="end" />
+                                android:orientation="vertical">
+                                <TextView
+                                    android:id="@+id/textHomeworkEmpty"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:textColor="@color/fm_text"
+                                    android:textSize="@dimen/text_meta" />
+                                <TextView
+                                    android:id="@+id/textHomeworkEmptyMore"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/space_hair"
+                                    android:textColor="@color/fm_text_secondary"
+                                    android:textSize="@dimen/text_label"
+                                    android:visibility="gone" />
+                            </LinearLayout>
                             <TextView
                                 android:id="@+id/buttonHomeworkEmpty"
                                 android:layout_width="wrap_content"
