@@ -357,26 +357,10 @@ public final class VirtualLocationActivity extends AppCompatActivity {
     private void showMapPointsSheet() {
         DialogMapPointsBinding sheet = DialogMapPointsBinding.inflate(getLayoutInflater());
         BottomSheetDialog dialog = new BottomSheetDialog(this);
-        List<MapPoint> saved = MapPointStore.load(this);
-        boolean empty = saved.isEmpty();
-        sheet.pointsScroll.setVisibility(empty ? View.GONE : View.VISIBLE);
-        sheet.textNoPoints.setVisibility(empty ? View.VISIBLE : View.GONE);
-        if (!empty) {
-            for (MapPoint point : saved) {
-                addMapPointRow(sheet.pointList, point, dialog);
-            }
-            // 收藏多了就在列表内部滚动，底部两个按钮始终露在外面（算法与路线列表一致）。
-            ViewGroup.LayoutParams scrollParams = sheet.pointsScroll.getLayoutParams();
-            int available = getResources().getDisplayMetrics().heightPixels;
-            WindowInsetsCompat windowInsets = ViewCompat.getRootWindowInsets(binding.getRoot());
-            if (windowInsets != null) {
-                Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-                available -= bars.top + bars.bottom;
-            }
-            int maxListHeight = Math.max(dp(100), Math.min(dp(380), available - dp(240)));
-            scrollParams.height = Math.min(saved.size() * dp(66), maxListHeight);
-            sheet.pointsScroll.setLayoutParams(scrollParams);
+        for (MapPoint point : MapPointStore.load(this)) {
+            addMapPointRow(sheet.pointList, point, dialog);
         }
+        fitMapPointList(sheet.pointsScroll, sheet.textNoPoints);
         sheet.buttonSaveCenter.setOnClickListener(v -> {
             dialog.dismiss();
             saveMapCenterAsPoint();
@@ -399,6 +383,30 @@ public final class VirtualLocationActivity extends AppCompatActivity {
         dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         dialog.show();
         ViewCompat.requestApplyInsets(sheet.getRoot());
+    }
+
+    /**
+     * 列表高度跟当前条数走：收藏多了在列表内部滚动，底部两个按钮始终露在外面（算法与路线列表一致）；
+     * 没有收藏时换成提示文案。
+     */
+    private void fitMapPointList(ViewGroup scroll, View emptyText) {
+        int count = MapPointStore.load(this).size();
+        boolean empty = count == 0;
+        scroll.setVisibility(empty ? View.GONE : View.VISIBLE);
+        emptyText.setVisibility(empty ? View.VISIBLE : View.GONE);
+        if (empty) {
+            return;
+        }
+        int available = getResources().getDisplayMetrics().heightPixels;
+        WindowInsetsCompat windowInsets = ViewCompat.getRootWindowInsets(binding.getRoot());
+        if (windowInsets != null) {
+            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            available -= bars.top + bars.bottom;
+        }
+        int maxListHeight = Math.max(dp(100), Math.min(dp(380), available - dp(240)));
+        ViewGroup.LayoutParams scrollParams = scroll.getLayoutParams();
+        scrollParams.height = Math.min(count * dp(66), maxListHeight);
+        scroll.setLayoutParams(scrollParams);
     }
 
     private void addMapPointRow(LinearLayout list, MapPoint point, BottomSheetDialog dialog) {
@@ -458,7 +466,7 @@ public final class VirtualLocationActivity extends AppCompatActivity {
                 () -> renameMapPoint(point, dialog));
         swipe.addAction(getString(R.string.campus_route_delete),
                 ContextCompat.getColor(this, R.color.campus_danger),
-                () -> deleteMapPoint(point, dialog));
+                () -> deleteMapPoint(point, dialog, swipe));
 
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -531,11 +539,14 @@ public final class VirtualLocationActivity extends AppCompatActivity {
         dialog.show();
     }
 
-    private void deleteMapPoint(MapPoint point, BottomSheetDialog dialog) {
+    private void deleteMapPoint(MapPoint point, BottomSheetDialog dialog, SwipeActionRow row) {
         MapPointStore.remove(this, point.id());
-        dialog.dismiss();
-        toast(getString(R.string.virtual_points_deleted, point.name()));
-        showMapPointsSheet();
+        // 弹层留在原地，只淡出这一行；淡完再按新条数收窄列表或换成空态。
+        // Toast 放在淡出之后：它占主线程，夹在中间会让行先变透明、过半秒才收起。
+        FinmoriMotion.fadeAndRemove(row, () -> {
+            fitMapPointList(dialog.findViewById(R.id.pointsScroll), dialog.findViewById(R.id.textNoPoints));
+            toast(getString(R.string.virtual_points_deleted, point.name()));
+        });
     }
 
     // ---------------------------------------------------------------- 地点搜索
