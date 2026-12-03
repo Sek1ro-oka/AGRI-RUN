@@ -923,6 +923,7 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **预览**：提醒中心与更新弹窗先用内嵌可视化确认版式；两张组件预览图按真实布局比例渲染并逐张目检。
 - **截图**：待补（真机：提醒中心开关操作、更新弹窗、HyperOS 添加组件确认页）。
 - **未验证**：真机（开关立即生效后的闹钟重排、MaterialSwitch 在弹窗里的观感、HyperOS 是否显示 previewImage）。
+
 ## 2026-12-03 滑动操作行：松手速度判定 + ease-out 回弹（模拟器已验证）
 
 需求来源：动效计划 003。`SwipeActionRow`（跑步记录删除、路线弹层的修改/删除、定位点的重命名/删除共用）松手只看位移是否过半，快速一甩（位移很小）停不到想要的一边；`settle()` 用的是 `ViewPropertyAnimator` 默认插值器。用户指示：001–005 逐条独立 PR，核验通过后直接合入。
@@ -938,7 +939,7 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 
 验证（分口径）：
 
-- **自动化（本机）**：`:app:testDebugUnitTest` 739 条（改动后重跑），`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，Gradle 判定 up-to-date，沿用上次结果），合计 903 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总，本支不增不减）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **自动化（本机，变基到 #154 之后的 main 上重跑）**：`:app:testDebugUnitTest` 742 条（比变基前多 3 条，来自 main 上新并入的 #152 / #154，本支不增不减），`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，Gradle 判定 up-to-date，沿用上次结果），合计 906 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与变基前持平）；`git diff --check` 通过。
 - **模拟器实测（Android 15，原生 1080×2340 @440，密度 2.75，按钮宽 198px、「一半」99px，touchSlop 22px；动画时长 10× / 1× / 关闭三档各跑一轮）**：临时探针（未入库）打开跑步记录页（种 3 条记录），对第一行的内容层派发手势并逐帧采样 `translationX`，另用反射确认 `velocityTracker` 字段在手势进行中非空、结束后为空。九个用例三档判定一致：
   - 轻甩 48px（不足一半，64ms 内，tracker 量到 −0.75 px/ms）→ 展开（−198）；展开后右甩 +40px（+0.63 px/ms）→ 收起。
   - 慢拖 0.05 px/ms：拖到 −120（过半）→ 展开；拖到 −60 → 收起。
@@ -950,7 +951,8 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
   - tracker：九个手势与真实注入结束后都为空；手势中途关闭页面（`onDetachedFromWindow`）后 800ms 内为空。
   - 回弹曲线：10× 下慢拖收起从 −60 起，+87ms −52.0（已走 13%）、+353ms −20.8（65%）、+598ms −6.9（89%）、约 +1600ms 到 0——起步快、收尾慢；1× 下轻甩展开从 −48 起，+46ms −153.8（已走 71%）、+147ms −196.2（99%）、约 +160ms 到位；所有回弹采样单调、无回跳。
   - 关闭动画：九个用例松手后的第一次采样就在目标位（−198 或 0），判定不变。
-- **模拟器连接测试（原生配置，全部 7 个仪器测试类）**：36 条 35 过，`CampusWorkspaceTest.overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与前面两节记录的基线失败一致。`RunHistoryActivity` / `VirtualLocationActivity` 没有既有 UI 用例。
+  - 手感三档是在变基前的提交上量的；变基只并入 #152 / #154（课前提醒、设置页弹窗），不涉及滑动行。
+- **模拟器连接测试（原生配置，全部 7 个仪器测试类）**：36 条 35 过（变基后重跑，数字不变），`CampusWorkspaceTest.overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与「悬浮窗」「课表」两节记录的基线失败一致。`RunHistoryActivity` / `VirtualLocationActivity` 没有既有 UI 用例。
 - **独立审查**：提 PR 前跑了一轮只读审查代理，两条意见——阈值偏低未按密度换算（记为取舍 ①，未改）、竖滑让渡后仍每帧复制事件（已改，见取舍 ④）。
 - **截图**：10× 下轻甩展开的 150 / 550 / 1900ms 连拍存放在仓库外的本地目录复核，不入库。
 - **未验证**：真机。
