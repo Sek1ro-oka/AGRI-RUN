@@ -9,9 +9,11 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.Toast;
@@ -38,6 +40,7 @@ import org.localroute.app.campus.PresetUnlock;
 import org.localroute.app.databinding.ActivityAppSettingsBinding;
 import org.localroute.app.settings.AppearancePreferences;
 import org.localroute.app.study.ClassReminderPlanner;
+import org.localroute.app.study.ClassReminderScheduler;
 import org.localroute.app.study.CustomHomework;
 import org.localroute.app.study.CustomHomeworkStore;
 import org.localroute.app.study.DayAdjustment;
@@ -137,6 +140,7 @@ public class AppSettingsActivity extends AppCompatActivity {
         binding.rowTimetableWidget.setOnClickListener(v -> showTimetableWidgetChooser());
         refreshReminders();
         binding.rowReminders.setOnClickListener(v -> showReminderCenter());
+        binding.rowExactAlarmHint.setOnClickListener(v -> openExactAlarmSettings());
     }
 
     /**
@@ -414,6 +418,7 @@ public class AppSettingsActivity extends AppCompatActivity {
         super.onResume();
         // 导航用 REORDER_TO_FRONT 复用本页实例，别处改过提醒或外观后切回来必须重读。
         refreshReminders();
+        refreshExactAlarmHint();
         refreshAppearance();
     }
 
@@ -426,11 +431,42 @@ public class AppSettingsActivity extends AppCompatActivity {
                         ReminderCenter.scheduledCount(ReminderCenter.entries(state))));
     }
 
+    /**
+     * 「闹钟和提醒」特殊权限未授予时，课前提醒会被系统推迟到几十分钟后。
+     * 只给一条入口，不弹窗、不自动跳系统页——开不开由用户自己决定。
+     */
+    private void refreshExactAlarmHint() {
+        binding.rowExactAlarmHint.setVisibility(
+                exactAlarmHintNeeded() ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean exactAlarmHintNeeded() {
+        return StudyTimetableStore.loadClassReminderEnabled(this)
+                && !ClassReminderScheduler.canScheduleExactly(this);
+    }
+
+    private void openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return;
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + getPackageName())));
+        } catch (ActivityNotFoundException e) {
+            // 个别 ROM 没有这个页面，退回应用详情，用户仍能自己找到「闹钟和提醒」。
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        }
+    }
+
     private void showReminderCenter() {
         ReminderCenter.State state = reminderState();
         refreshReminders();
         LocalDate today = LocalDate.now();
         StringBuilder text = new StringBuilder(getString(R.string.app_settings_reminders_intro));
+        if (exactAlarmHintNeeded()) {
+            text.append('\n').append(getString(R.string.reminder_center_exact_alarm_hint));
+        }
         for (ReminderCenter.Entry entry : ReminderCenter.entries(state)) {
             text.append('\n').append("· ")
                     .append(getString(kindLabelRes(entry.kind)))

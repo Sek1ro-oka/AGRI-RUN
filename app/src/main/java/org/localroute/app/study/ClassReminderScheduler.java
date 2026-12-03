@@ -94,6 +94,13 @@ public final class ClassReminderScheduler {
         return PendingIntent.getBroadcast(context, ALARM_REQUEST_CODE, intent, flags);
     }
 
+    /** 当前能否用精确闹钟；Android 12+ 未授予「闹钟和提醒」特殊权限时为 false。 */
+    public static boolean canScheduleExactly(@NonNull Context context) {
+        AlarmManager manager = (AlarmManager) context.getApplicationContext()
+                .getSystemService(Context.ALARM_SERVICE);
+        return manager == null || canScheduleExact(manager);
+    }
+
     private static boolean canScheduleExact(@NonNull AlarmManager manager) {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms();
     }

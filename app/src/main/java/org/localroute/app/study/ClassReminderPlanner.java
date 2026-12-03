@@ -3,6 +3,7 @@ package org.localroute.app.study;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -128,5 +129,27 @@ public final class ClassReminderPlanner {
             }
         }
         return due;
+    }
+
+    /** 提醒对应的上课时刻。 */
+    @NonNull
+    public static LocalDateTime startAt(@NonNull Reminder reminder) {
+        return reminder.day.atStartOfDay().plusMinutes(reminder.startMinutesOfDay);
+    }
+
+    /**
+     * 此刻离上课还有几分钟；已经开课（或正好开始）返回 {@code null}，调用方应丢弃该提醒。
+     *
+     * <p>闹钟被系统推迟时，「提前量」不再等于剩余时间：通知里的分钟数必须按当下重算，
+     * 迟到的提醒也不能拿过期信息去弹。
+     */
+    @Nullable
+    public static Integer minutesBeforeStart(@NonNull Reminder reminder,
+                                             @NonNull LocalDateTime now) {
+        LocalDateTime start = startAt(reminder);
+        if (!now.isBefore(start)) {
+            return null;
+        }
+        return (int) Duration.between(now, start).toMinutes();
     }
 }

@@ -880,3 +880,24 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **模拟器连接测试（原生配置）**：`CampusWorkspaceTest` 11/12，`overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与上一节记录的基线失败一致；`TimetableWidget*` 用例计划注明不必跑，未跑。
 - **截图**：10× 的 150 / 500 / 1200ms 连拍与 1× / 关闭档截图存放在仓库外的本地目录复核，不入库。
 - **未验证**：真机。
+
+## 2026-12-03 课前提醒：晚到就闭嘴，设置页给「闹钟和提醒」入口
+
+需求来源：真机截图——08:00 的课，通知 08:06 才弹出且写「20 分钟后上课」；09:50 的课 10:01 弹出，同样写「20 分钟后」。只读排查确认是 bug（三层叠加）：① 标题分钟数取自 `Duration.between(remindAt, 上课时刻)`，而 `remindAt ≡ 上课时刻 − 提前量`，所以永远等于提前量、与真实剩余无关；② receiver 按「原定触发时刻 ± 窗口」补发，闹钟晚到半小时仍照发，没有「已经开课」判断；③ 晚到根因是 targetSdk 35 未授予「闹钟和提醒」时降级 `setAndAllowWhileIdle`，被省电策略推迟 26–31 分钟（2026-11-22 条目写了「省电策略下的准点性未实测」，这是真机第一次实测）。用户确认 A+B：A 修文案与过期判断；B 只做用户主动入口，不弹窗强求。
+
+| 位置 | 内容 |
+| --- | --- |
+| `study/ClassReminderPlanner` | 新增 `startAt` 与 `minutesBeforeStart(reminder, now)`：按当下算剩余整分钟，已经开课（或正好开始）返回 null；纯 Java，JVM 直接测 |
+| `study/ClassReminderReceiver` | 触发时先按 now 过滤：已开课的提醒不再补发；标题分钟数改用真实剩余（不足 1 分钟按 1 分钟说）；「20 分钟后上课」配「09:50 开始」的自相矛盾不再出现 |
+| `study/ClassReminderScheduler` | 暴露 `canScheduleExactly(context)` 供界面判显隐 |
+| Manifest | `ClassReminderReceiver` 增加 `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED`，授权瞬间走既有 else 分支重排成精确闹钟 |
+| `AppSettingsActivity` + 布局 | 提醒中心卡片下加条件行「课前提醒可能晚到」+「去开启」：仅当课前提醒开 && 未授权时可见（Android 12 以下恒有权限，自然不显示）；点击跳系统「闹钟和提醒」页，个别 ROM 无此页面则退回应用详情；onResume 刷新显隐；提醒中心对话框里也补一行说明 |
+| 测试 | `ClassReminderPlannerTest` 新增 1 例：准点 10 分钟 / 早 1 分钟 11 / 迟到 6 分钟仍课前 4 / 正好开始 null / 迟到 30 分钟 null |
+
+已知取舍：① 已开课就不再补发（不做「已开始 N 分钟」），迟到半小时的「已开始」同样是噪音；② 权限只给入口，不开弹窗、不自动跳系统页，拒绝也不影响其余功能；③ 权限被撤销时系统会连同已排的精确闹钟一起取消，提醒会静默到下次打开 App（课表页 onResume 已有重排）或重新授权广播为止；④ 小米/红米的自启动与省电限制应用侧无法保证，文案里提示一次；⑤ 作业截止提醒是同一套「迟到仍按旧提前量说话」的算法（`HomeworkReminderReceiver`），本次未动，留给后续。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 740 条 0 失败（从 `build/test-results/**/TEST-*.xml` 汇总，较上一节 739 新增 1 条，`ClassReminderPlannerTest` 16→17）；`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，构建缓存命中），0 失败；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **截图**：待补（真机：设置页条件行的显示与授权后消失）。
+- **未验证**：真机（授权后的准点性、HyperOS 下的实际触发时间、条件行点击后的系统页面）。
