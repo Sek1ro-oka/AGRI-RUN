@@ -849,11 +849,11 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 
 验证（分口径）：
 
-- **自动化（本机）**：`:app:testDebugUnitTest` 737 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 901 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总，本支不增不减）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **自动化（本机，变基到 #148 之后的 main 上重跑）**：`:app:testDebugUnitTest` 739 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 903 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总，本支不增不减）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
 - **模拟器实测（Android 15，1080×1920 @480dpi = 360×640dp，悬浮窗缩放 0.8；动画时长 10× / 1× / 关闭三档各跑一轮）**：临时探针（未入库）先开始跑圈、点「高级」收起跑圈地图让悬浮窗出现，再按折叠→展开→快速连点两次→连点三次→展开的顺序切换并录屏、连拍。三档下窗口几何完全一致：面板 `Rect(300, 872 - 790, 1357)`（490×485）、小球 `Rect(478, 1047 - 612, 1181)`（134×134），圆心同为 (545, 1114)，展开后窗口回到原位；结束时容器 1 倍、不透明，子视图缩放保持 0.8，`overlay_folded` 持久化正确。
   - 10×：面板可见宽度 419px（+62ms，约 0.91 倍）→ 450（+378ms）→ 460（+800ms）→ 462（到位），圆心始终 (545, 1112)；录屏逐帧看，展开首帧不透明度约 0.10，之后约 380ms 升到 0.87，先快后慢。
   - 1×：展开首帧不透明度 0.46，+26ms 0.81、+34ms 0.97，+100ms 基本到位；快速连点时不透明度从 0.76 接着升到 1，没有从 0 重来。
   - 关闭动画：每次切换后的第一帧就是完全到位的小球/面板，没有半透明残留，功能与持久化正常。
-- **模拟器连接测试（原生配置 1080×2340 @440）**：`CampusWorkspaceTest` 11/12，`overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与上一节记录的基线失败一致（上一节已在干净 upstream/main 上复跑同样失败，本支未重跑基线）；本支没动悬浮窗开关与跑圈服务链路。另记一条存量问题，未在本支处理：在 360×640dp 覆写下 `mapOpensDirectlyAndChosenPresetSurvivesRecreation` 会失败——路线弹层加入「导入 GPX 轨迹文件」按钮后在 640dp 高的屏幕上放不下，「关闭」只有 64% 可见。
+- **模拟器连接测试（原生配置 1080×2340 @440，变基后重跑）**：`CampusWorkspaceTest` 11/12，`overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与前面「首页：下一节课大卡」那节记录的基线失败一致（当时已在干净 upstream/main 上复跑同样失败，本支未重跑基线）；本支没动悬浮窗开关与跑圈服务链路。手感三档是在变基前的提交上量的，变基只并入首页作业空态改动（#148），不涉及悬浮窗。另记一条存量问题，未在本支处理：在 360×640dp 覆写下 `mapOpensDirectlyAndChosenPresetSurvivesRecreation` 会失败——路线弹层加入「导入 GPX 轨迹文件」按钮后在 640dp 高的屏幕上放不下，「关闭」只有 64% 可见。
 - **截图**：连拍拼图与录屏存放在仓库外的本地目录复核，不入仓库。
 - **未验证**：真机。
