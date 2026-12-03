@@ -857,3 +857,26 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **模拟器连接测试（原生配置 1080×2340 @440，变基后重跑）**：`CampusWorkspaceTest` 11/12，`overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与前面「首页：下一节课大卡」那节记录的基线失败一致（当时已在干净 upstream/main 上复跑同样失败，本支未重跑基线）；本支没动悬浮窗开关与跑圈服务链路。手感三档是在变基前的提交上量的，变基只并入首页作业空态改动（#148），不涉及悬浮窗。另记一条存量问题，未在本支处理：在 360×640dp 覆写下 `mapOpensDirectlyAndChosenPresetSurvivesRecreation` 会失败——路线弹层加入「导入 GPX 轨迹文件」按钮后在 640dp 高的屏幕上放不下，「关闭」只有 64% 可见。
 - **截图**：连拍拼图与录屏存放在仓库外的本地目录复核，不入仓库。
 - **未验证**：真机。
+
+## 2026-12-03 课表：翻周进入动画显式 ease-out + 动画开关守卫（模拟器已验证）
+
+需求来源：动效计划 002。课表翻周时网格从 18dp 外、0.4 不透明度淡入到原位，160ms 里用的是 `ViewPropertyAnimator` 的默认插值器（加速—减速），起步偏慢，和悬浮窗折叠（001）用的 `EASE_OUT` 不是一条曲线；系统「移除动画」时也没有守卫。用户指示：001–005 逐条独立 PR，核验通过后直接合入。
+
+| 位置 | 内容 |
+| --- | --- |
+| `ui/StudyActivity.animateWeekChange` | 进入动画显式用 `FinmoriMotion.EASE_OUT`；起点（18dp / 0.4）、方向映射（往下一周从右进，往上一周从左进）与 160ms 时长不变。`FinmoriMotion.enabled()` 为 false 时不起动画器，直接把网格复位到 0 偏移、不透明 |
+| `ui/StudyActivity.weekEnteringDir`（新增字段） | 记录正在走的进入方向（+1 / −1，走完归 0）。同方向连翻时沿当前进度继续走完，不重置回起点；反方向连翻仍从新的一侧进入 |
+| 未动 | `shiftWeek`、`selectTab`、`handleWeekSwipe`、`renderTimetable()`、`FinmoriMotion.reveal`、课表网格布局 |
+
+已知取舍：① 与计划 Target 代码的差异：计划写的是每次翻周都重置到 18dp / 0.4 再进，但计划的手感检查又要求「快速连翻时从当前位置接续而不是跳回起点」，两者冲突，按手感检查实现——同方向连翻不重置，反方向重置。代价是连翻时新一周的内容不会再从 0.4 淡入一次，而是接着上一次的不透明度走完。② 没有做交叉淡入（新旧两周叠化）：`renderTimetable()` 原地重绘同一张网格，计划边界明确不做。③ 系统「移除动画」时直接切到位，与 001 用同一个 `enabled()` 开关。④ 顺带观察到、未改：横幅「一键定位本周」点击后调 `animateWeekChange(teaching > currentWeek ? 1 : -1)` 时 `currentWeek` 已被 `jumpToTeachingWeek()` 更新，方向恒为 −1（恒从左进）；只影响这一处的进入方向，计划边界不含此处。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 739 条（改动后重跑），`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，Gradle 判定 up-to-date，沿用上次结果），合计 903 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总，本支不增不减）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **模拟器实测（Android 15，原生 1080×2340 @440 = 393×851dp，密度 2.75，18dp = 49.5px；动画时长 10× / 1× / 关闭三档各跑一轮）**：临时探针（未入库）带 `EXTRA_TIMETABLE` 打开课表页，种 5 门课，按「下一周→上一周→同方向连翻两次→反方向连翻→连翻三次→上一次走完后再翻」的顺序调 `shiftWeek(±1)`，逐帧采样课表网格的 `translationX` / `alpha` 与 `weekEnteringDir`。
+  - 10×（160ms → 1600ms）：下一周起点 tx=49.5 / 不透明度 0.40，+167ms 32.8（已走 34%）/ 0.60，+413ms 12.0（76%）/ 0.85，+755ms 2.8（94%）/ 0.97，约 +1600ms 到 0 / 1.0，`weekEnteringDir` 随后归 0——起步快、收尾慢。上一周镜像，起点 −49.5，+433ms −11.2 / 0.86。同方向连翻（第一次走到 tx=12.0 / 0.85 时再翻一次）：接着 8.0 / 0.90 → 4.2 / 0.95 → 0 / 1.0，没有跳回 49.5 / 0.40；连翻三次同样接续（12.0 / 0.85 → 2.9 / 0.96 → 0）。反方向连翻：重置到 −49.5 / 0.40，从左侧进入，+562ms −34.7 / 0.58 → 0 / 1.0。上一次走完（`weekEnteringDir` 归 0）后再翻，从 49.5 / 0.40 重新进入。
+  - 1×（160ms）：+37ms tx 28.7（已走 42%）/ 0.65，+68ms 7.2（85%）/ 0.91，+107ms 1.5（97%）/ 0.98，约 +160ms 到 0 / 1.0 并归 0；间隔 400ms 的连翻都落在上一次走完之后，各自从起点进入。150ms 的截图与 1200ms 的已基本一致（最大像素差 4）。
+  - 关闭动画：96 个采样点全部 tx=0 / 1.0 / 方向 0，150ms 的截图与 1200ms 的逐像素一致（差异为 0），没有残留偏移或半透明。
+- **模拟器连接测试（原生配置）**：`CampusWorkspaceTest` 11/12，`overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与上一节记录的基线失败一致；`TimetableWidget*` 用例计划注明不必跑，未跑。
+- **截图**：10× 的 150 / 500 / 1200ms 连拍与 1× / 关闭档截图存放在仓库外的本地目录复核，不入库。
+- **未验证**：真机。

@@ -90,6 +90,8 @@ public class StudyActivity extends AppCompatActivity {
     private int currentWeek = 1;
     private int lastTeachingWeek;
     private boolean weekSwipeTracking;
+    /** 翻周进入动画正在走的方向（+1 从右进，-1 从左进），走完归 0。 */
+    private int weekEnteringDir;
     private float weekSwipeStartX;
     private float weekSwipeStartY;
 
@@ -900,9 +902,21 @@ public class StudyActivity extends AppCompatActivity {
         if (grid.getVisibility() != View.VISIBLE) {
             return;
         }
-        grid.setTranslationX(dp(18f) * (delta < 0 ? -1f : 1f));
-        grid.setAlpha(0.4f);
-        grid.animate().translationX(0f).alpha(1f).setDuration(160L).start();
+        if (!FinmoriMotion.enabled()) {
+            grid.setTranslationX(0f);
+            grid.setAlpha(1f);
+            return;
+        }
+        // 同方向连翻：上一次进入还没走完，新一周的内容接着当前进度走完，不跳回起点重新淡入；
+        // 反方向连翻仍从新的那一侧进入，方向感不能丢。
+        if (weekEnteringDir != delta) {
+            grid.setTranslationX(dp(18f) * (delta < 0 ? -1f : 1f));
+            grid.setAlpha(0.4f);
+        }
+        weekEnteringDir = delta;
+        grid.animate().translationX(0f).alpha(1f)
+                .setDuration(160L).setInterpolator(FinmoriMotion.EASE_OUT)
+                .withEndAction(() -> weekEnteringDir = 0).start();
     }
 
     @Override
