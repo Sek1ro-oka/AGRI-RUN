@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor;
 import android.view.ViewGroup;
 import android.widget.ScrollView;
 
+import androidx.lifecycle.Lifecycle;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -43,6 +44,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -168,6 +170,35 @@ public class HomeNextUiTest {
             onView(withId(R.id.nextContent)).check(matches(org.hamcrest.Matchers.not(isDisplayed())));
             capture("home-next-empty");
         }
+    }
+
+    /** 分钟刷新只在 RESUMED 期间排着：跑一次 tick 大卡仍与计划层一致，暂停后不残留。 */
+    @Test
+    public void minuteTickOnlySchedulesWhileResumed() {
+        try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            assertTrue("展示期间应排着下一次分钟刷新", tickScheduled(scenario));
+            scenario.onActivity(a -> a.clockTick.run());
+            LocalTime clock = LocalTime.now();
+            HomeNext.Plan expected = HomeNext.of(StudyTimetableStore.loadCourses(context),
+                    StudyTimetableStore.loadSchedule(context),
+                    StudyTimetableStore.loadSemesterStart(context),
+                    StudyTimetableStore.loadTotalWeeks(context),
+                    StudyTimetableStore.loadAdjustments(context), LocalDate.now(),
+                    clock.getHour() * 60 + clock.getMinute());
+            onView(withId(R.id.textNextTitle))
+                    .check(matches(withText(expected.hero().course().name())));
+            assertTrue("tick 跑完要排下一次", tickScheduled(scenario));
+            scenario.moveToState(Lifecycle.State.STARTED);
+            assertFalse("暂停后不该残留分钟刷新", tickScheduled(scenario));
+            scenario.moveToState(Lifecycle.State.RESUMED);
+            assertTrue("回到前台要重新排上", tickScheduled(scenario));
+        }
+    }
+
+    private static boolean tickScheduled(ActivityScenario<MainActivity> scenario) {
+        boolean[] out = new boolean[1];
+        scenario.onActivity(a -> out[0] = a.clockTickScheduled());
+        return out[0];
     }
 
     private void seed() {
