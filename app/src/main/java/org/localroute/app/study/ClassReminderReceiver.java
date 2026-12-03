@@ -66,19 +66,20 @@ public class ClassReminderReceiver extends BroadcastReceiver {
                 StudyTimetableStore.loadAdjustments(app));
         ensureChannel(app);
         NotificationManagerCompat manager = NotificationManagerCompat.from(app);
+        LocalDateTime now = LocalDateTime.now();
         for (ClassReminderPlanner.Reminder reminder : due) {
-            notify(manager, app, reminder);
+            Integer minutesToClass = ClassReminderPlanner.minutesBeforeStart(reminder, now);
+            if (minutesToClass == null) {
+                // 闹钟被系统推迟到已经开课：过期提醒不再补发，免得发出与事实相反的时间。
+                continue;
+            }
+            notify(manager, app, reminder, minutesToClass);
         }
         ClassReminderScheduler.update(app, windowRight);
     }
 
     private void notify(@NonNull NotificationManagerCompat manager, @NonNull Context context,
-                        @NonNull ClassReminderPlanner.Reminder reminder) {
-        int minutesToClass = (int) Math.max(0, java.time.Duration
-                .between(reminder.remindAt,
-                        reminder.day.atStartOfDay()
-                                .plusMinutes(reminder.startMinutesOfDay))
-                .toMinutes());
+                        @NonNull ClassReminderPlanner.Reminder reminder, int minutesToClass) {
         String title = context.getString(R.string.study_reminder_notification_title,
                 minutesToClass, reminder.course.name());
         String body = context.getString(R.string.study_reminder_notification_body,

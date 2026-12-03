@@ -38,6 +38,7 @@ import org.localroute.app.home.HomeNext;
 import org.localroute.app.home.HomeworkDue;
 import org.localroute.app.overlay.OverlayHost;
 import org.localroute.app.settings.OnboardingState;
+import org.localroute.app.study.ClassReminderScheduler;
 import org.localroute.app.study.CustomHomework;
 import org.localroute.app.study.CustomHomeworkStore;
 import org.localroute.app.study.DayAdjustment;
@@ -141,6 +142,8 @@ public class MainActivity extends AppCompatActivity {
         super.onResume();
         // 回到 App 时主动追平桌面小组件；没有组件时这里只做一次空检查。
         TimetableWidgets.refreshAll(this);
+        // 撤销「闹钟和提醒」时系统会取消已排的闹钟且不发广播：回首页按当前设置补排一次。
+        ClassReminderScheduler.update(this);
         if (OnboardingState.shouldShow(this)) {
             if (!onboardingOpen) {
                 onboardingOpen = true;

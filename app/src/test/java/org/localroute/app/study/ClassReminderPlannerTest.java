@@ -206,4 +206,28 @@ public class ClassReminderPlannerTest {
                 courses, WINTER, START, 20, START.atTime(0, 0), 10, 7, NONE);
         assertEquals("高数", next.course.name());
     }
+
+    @Test
+    public void minutesBeforeStartUsesNowSoLateAlarmsStayHonest() {
+        // 周一 08:00 的课，提前 10 分钟 → 07:50 的提醒点。
+        LocalDateTime now = START.atTime(7, 0);
+        ClassReminderPlanner.Reminder reminder = ClassReminderPlanner.upcoming(
+                one(course("高数", 1, 1, 2, "1-16")), WINTER, START, 20, now, 10, 7, NONE).get(0);
+
+        // 准点说 10；晚几毫秒仍说 10（向上取整，不把「20 分钟」说成 19）；早 1 分钟说 11。
+        assertEquals(Integer.valueOf(10),
+                ClassReminderPlanner.minutesBeforeStart(reminder, reminder.remindAt));
+        assertEquals(Integer.valueOf(10), ClassReminderPlanner.minutesBeforeStart(
+                reminder, reminder.remindAt.plusNanos(1_000_000)));
+        assertEquals(Integer.valueOf(11),
+                ClassReminderPlanner.minutesBeforeStart(reminder, reminder.remindAt.minusMinutes(1)));
+        // 迟到 6 分钟仍在上课前，说 4；剩余不足 1 分钟也按 1 分钟说。
+        assertEquals(Integer.valueOf(4),
+                ClassReminderPlanner.minutesBeforeStart(reminder, reminder.remindAt.plusMinutes(6)));
+        assertEquals(Integer.valueOf(1),
+                ClassReminderPlanner.minutesBeforeStart(reminder, START.atTime(7, 59, 30)));
+        // 正好开始或已经开课：返回 null，调用方不再补发。
+        assertNull(ClassReminderPlanner.minutesBeforeStart(reminder, START.atTime(8, 0)));
+        assertNull(ClassReminderPlanner.minutesBeforeStart(reminder, START.atTime(8, 30)));
+    }
 }
