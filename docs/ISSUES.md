@@ -887,14 +887,15 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 
 | 位置 | 内容 |
 | --- | --- |
-| `study/ClassReminderPlanner` | 新增 `startAt` 与 `minutesBeforeStart(reminder, now)`：按当下算剩余整分钟，已经开课（或正好开始）返回 null；纯 Java，JVM 直接测 |
+| `study/ClassReminderPlanner` | 新增 `startAt` 与 `minutesBeforeStart(reminder, now)`：按当下算剩余分钟（向上取整、至少 1——闹钟几乎总比原定时刻晚几毫秒，截断会把「20 分钟」说成 19），已经开课（或正好开始）返回 null；纯 Java，JVM 直接测 |
 | `study/ClassReminderReceiver` | 触发时先按 now 过滤：已开课的提醒不再补发；标题分钟数改用真实剩余（不足 1 分钟按 1 分钟说）；「20 分钟后上课」配「09:50 开始」的自相矛盾不再出现 |
 | `study/ClassReminderScheduler` | 暴露 `canScheduleExactly(context)` 供界面判显隐 |
 | Manifest | `ClassReminderReceiver` 增加 `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED`，授权瞬间走既有 else 分支重排成精确闹钟 |
 | `AppSettingsActivity` + 布局 | 提醒中心卡片下加条件行「课前提醒可能晚到」+「去开启」：仅当课前提醒开 && 未授权时可见（Android 12 以下恒有权限，自然不显示）；点击跳系统「闹钟和提醒」页，个别 ROM 无此页面则退回应用详情；onResume 刷新显隐；提醒中心对话框里也补一行说明 |
-| 测试 | `ClassReminderPlannerTest` 新增 1 例：准点 10 分钟 / 早 1 分钟 11 / 迟到 6 分钟仍课前 4 / 正好开始 null / 迟到 30 分钟 null |
+| `ui/MainActivity` | onResume 补排一次课前提醒闹钟：撤销权限时系统会取消已排闹钟且不发广播，回首页即恢复（以不精确模式，仍可能晚到） |
+| 测试 | `ClassReminderPlannerTest` 新增 1 例：准点与晚几毫秒都 10 / 早 1 分钟 11 / 迟到 6 分钟仍课前 4 / 剩余不足 1 分钟按 1 / 正好开始 null / 迟到 30 分钟 null |
 
-已知取舍：① 已开课就不再补发（不做「已开始 N 分钟」），迟到半小时的「已开始」同样是噪音；② 权限只给入口，不开弹窗、不自动跳系统页，拒绝也不影响其余功能；③ 权限被撤销时系统会连同已排的精确闹钟一起取消，提醒会静默到下次打开 App（课表页 onResume 已有重排）或重新授权广播为止；④ 小米/红米的自启动与省电限制应用侧无法保证，文案里提示一次；⑤ 作业截止提醒是同一套「迟到仍按旧提前量说话」的算法（`HomeworkReminderReceiver`），本次未动，留给后续。
+已知取舍：① 已开课就不再补发（不做「已开始 N 分钟」），迟到半小时的「已开始」同样是噪音；② 权限只给入口，不开弹窗、不自动跳系统页，拒绝也不影响其余功能；③ 权限被撤销时系统会连同已排的精确闹钟一起取消，且不发广播；首页、课表页与提醒设置页的 onResume 都会补排，下次打开 App 即恢复（此后是不精确模式，仍可能晚到）；④ 小米/红米的自启动与省电限制应用侧无法保证，文案里提示一次；⑤ 作业截止提醒是同一套「迟到仍按旧提前量说话」的算法（`HomeworkReminderReceiver`），本次未动，留给后续。
 
 验证（分口径）：
 

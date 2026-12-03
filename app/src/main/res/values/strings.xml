@@ -1043,6 +1043,6 @@
     <string name="app_settings_exact_alarm_title">课前提醒可能晚到</string>
     <string name="app_settings_exact_alarm_body">开启「闹钟和提醒」权限后系统才会准点触发；小米/红米建议同时允许自启动</string>
     <string name="app_settings_exact_alarm_action">去开启</string>
-    <string name="reminder_center_exact_alarm_hint">「闹钟和提醒」权限未开启：课前提醒可能晚到几十分钟，可在设置页的提醒入口里开启。</string>
+    <string name="reminder_center_exact_alarm_hint">「闹钟和提醒」权限未开启：课前提醒可能晚到几十分钟，关掉此弹窗后可在「提醒中心」下方的「课前提醒可能晚到」处开启。</string>
     <string name="widget_pin_unsupported">当前桌面不支持应用直接添加。请长按桌面空白处 → 「小组件」 → 选择「%1$s」。</string>
 </resources>

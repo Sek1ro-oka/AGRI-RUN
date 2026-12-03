@@ -138,7 +138,8 @@ public final class ClassReminderPlanner {
     }
 
     /**
-     * 此刻离上课还有几分钟；已经开课（或正好开始）返回 {@code null}，调用方应丢弃该提醒。
+     * 此刻离上课还有几分钟（向上取整，至少 1）；已经开课（或正好开始）返回 {@code null}，
+     * 调用方应丢弃该提醒。
      *
      * <p>闹钟被系统推迟时，「提前量」不再等于剩余时间：通知里的分钟数必须按当下重算，
      * 迟到的提醒也不能拿过期信息去弹。
@@ -150,6 +151,8 @@ public final class ClassReminderPlanner {
         if (!now.isBefore(start)) {
             return null;
         }
-        return (int) Duration.between(now, start).toMinutes();
+        // 向上取整：闹钟几乎总比 remindAt 晚几毫秒，直接截断会把「20 分钟」说成 19。
+        long seconds = Duration.between(now, start).getSeconds();
+        return (int) Math.max(1, (seconds + 59) / 60);
     }
 }

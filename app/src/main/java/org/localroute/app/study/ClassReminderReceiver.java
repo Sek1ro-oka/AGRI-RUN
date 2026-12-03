@@ -73,7 +73,7 @@ public class ClassReminderReceiver extends BroadcastReceiver {
                 // 闹钟被系统推迟到已经开课：过期提醒不再补发，免得发出与事实相反的时间。
                 continue;
             }
-            notify(manager, app, reminder, Math.max(1, minutesToClass));
+            notify(manager, app, reminder, minutesToClass);
         }
         ClassReminderScheduler.update(app, windowRight);
     }
