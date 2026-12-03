@@ -923,3 +923,34 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **预览**：提醒中心与更新弹窗先用内嵌可视化确认版式；两张组件预览图按真实布局比例渲染并逐张目检。
 - **截图**：待补（真机：提醒中心开关操作、更新弹窗、HyperOS 添加组件确认页）。
 - **未验证**：真机（开关立即生效后的闹钟重排、MaterialSwitch 在弹窗里的观感、HyperOS 是否显示 previewImage）。
+## 2026-12-03 滑动操作行：松手速度判定 + ease-out 回弹（模拟器已验证）
+
+需求来源：动效计划 003。`SwipeActionRow`（跑步记录删除、路线弹层的修改/删除、定位点的重命名/删除共用）松手只看位移是否过半，快速一甩（位移很小）停不到想要的一边；`settle()` 用的是 `ViewPropertyAnimator` 默认插值器。用户指示：001–005 逐条独立 PR，核验通过后直接合入。
+
+| 位置 | 内容 |
+| --- | --- |
+| `ui/SwipeActionRow.SwipeTouchListener` | DOWN 新建 `VelocityTracker`（已存在先 `recycle()`），MOVE 记录采样；UP / CANCEL 时速度优先：`computeCurrentVelocity(1)` 得到 px/ms，向左甩（vx < −0.11）展开、向右甩（vx > 0.11）收起，否则按位移是否过半。tracker 在 UP / CANCEL 的每条路径和 `onDetachedFromWindow` 归还 |
+| `ui/SwipeActionRow.track()` | tracker 喂的是屏幕坐标：内容层跟手移动，视图收到的局部坐标几乎不变，直接 `addMovement(event)` 量不到速度；实现为复制事件并 `offsetLocation(raw − local)` 后再记录 |
+| `ui/SwipeActionRow.settle()` / `close()` | 合并为 `animateTo()`：160ms + `FinmoriMotion.EASE_OUT`；`enabled()` 为 false 时直接 `setTranslationX` 落位，拖动跟手不变 |
+| 未动 | `ACTION_WIDTH_DP=72`、touchSlop 判定、竖滑让渡、点击行为、三处调用方 |
+
+已知取舍：① 阈值 0.11 px/ms 照计划字面值，没按密度换算：在 2.75 密度上约 40dp/s，略低于系统最小甩动速度 50dp/s（审查代理建议直接用 `getScaledMinimumFlingVelocity()`）。偏低的后果是「位移过半」兜底只在松手前有停顿时才起作用，边拖边松基本都判成甩；真机上是否太灵要试过才知道，本支按计划值不动。② tracker 喂屏幕坐标，与计划写的 `addMovement(event)` 不同：计划没预见局部坐标跟着内容层走，直接喂的话真实触摸下速度约为 0，速度判定形同虚设（模拟器真实注入可复现：换成屏幕坐标后 90px 轻甩能展开）。③ CANCEL 走同一条判定，但系统的 `VelocityTracker` 收到 CANCEL 会清空采样，速度为 0，实际落回位移判定——手势被打断时不擅自展开。④ 竖滑让渡后不再记录采样（审查代理提出）：让渡后不会再变成横拖，省掉竖向滚动时每帧复制事件的开销。⑤ 没做拖过边界的橡皮筋阻尼（计划明确不做）。⑥ 顺带发现、未改：跑步记录页的滑动行内容层没有不透明背景（另两处调用方设了 `campus_row_bg`），收起状态下「删除」按钮直接透出来、和里程数字叠在一起；本支按边界不动调用方，留待单独处理。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 739 条（改动后重跑），`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，Gradle 判定 up-to-date，沿用上次结果），合计 903 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总，本支不增不减）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **模拟器实测（Android 15，原生 1080×2340 @440，密度 2.75，按钮宽 198px、「一半」99px，touchSlop 22px；动画时长 10× / 1× / 关闭三档各跑一轮）**：临时探针（未入库）打开跑步记录页（种 3 条记录），对第一行的内容层派发手势并逐帧采样 `translationX`，另用反射确认 `velocityTracker` 字段在手势进行中非空、结束后为空。九个用例三档判定一致：
+  - 轻甩 48px（不足一半，64ms 内，tracker 量到 −0.75 px/ms）→ 展开（−198）；展开后右甩 +40px（+0.63 px/ms）→ 收起。
+  - 慢拖 0.05 px/ms：拖到 −120（过半）→ 展开；拖到 −60 → 收起。
+  - 拖到 −150 后立刻反手回拖 40px 再松手（停在 −110，过半，末速 +1.2 px/ms）→ 收起；从 −110 单调回到 0，没有回跳。
+  - 快拖后停 200ms 再松手：速度归零，−48 → 收起、−120 → 展开（位移兜底生效）。
+  - 横拖中收到 CANCEL：速度 0，−48 → 收起（见取舍 ③）。
+  - 真实注入（`injectInputEvent`，走完整分发链路，局部坐标跟着内容层走）轻甩 90px（不足一半）→ 展开。
+  - 轻点：DOWN / UP 都返回 true；竖滑：首个竖向 MOVE 返回 false 让渡，位移保持 0。
+  - tracker：九个手势与真实注入结束后都为空；手势中途关闭页面（`onDetachedFromWindow`）后 800ms 内为空。
+  - 回弹曲线：10× 下慢拖收起从 −60 起，+87ms −52.0（已走 13%）、+353ms −20.8（65%）、+598ms −6.9（89%）、约 +1600ms 到 0——起步快、收尾慢；1× 下轻甩展开从 −48 起，+46ms −153.8（已走 71%）、+147ms −196.2（99%）、约 +160ms 到位；所有回弹采样单调、无回跳。
+  - 关闭动画：九个用例松手后的第一次采样就在目标位（−198 或 0），判定不变。
+- **模拟器连接测试（原生配置，全部 7 个仪器测试类）**：36 条 35 过，`CampusWorkspaceTest.overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与前面两节记录的基线失败一致。`RunHistoryActivity` / `VirtualLocationActivity` 没有既有 UI 用例。
+- **独立审查**：提 PR 前跑了一轮只读审查代理，两条意见——阈值偏低未按密度换算（记为取舍 ①，未改）、竖滑让渡后仍每帧复制事件（已改，见取舍 ④）。
+- **截图**：10× 下轻甩展开的 150 / 550 / 1900ms 连拍存放在仓库外的本地目录复核，不入库。
+- **未验证**：真机。
