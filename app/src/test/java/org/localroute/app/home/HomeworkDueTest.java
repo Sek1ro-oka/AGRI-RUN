@@ -91,6 +91,30 @@ public class HomeworkDueTest {
         assertTrue(items.isEmpty());
     }
 
+    @Test public void pendingTotalCountsPendingByDayIncludingUndated() {
+        List<HomeworkDue.Task> tasks = Arrays.asList(
+                task("今天已过时刻", millisAt(TODAY, 0, 0), HomeworkItem.Status.PENDING),
+                task("三周后截止", millisAt(TODAY.plusDays(21), 8, 0), HomeworkItem.Status.PENDING),
+                task("没填截止", 0L, HomeworkItem.Status.PENDING),
+                task("昨天截止", millisAt(TODAY.minusDays(1), 8, 0), HomeworkItem.Status.PENDING),
+                task("已提交", millisAt(TODAY.plusDays(1), 8, 0), HomeworkItem.Status.SUBMITTED),
+                task("已完成且没填截止", 0L, HomeworkItem.Status.DONE));
+
+        assertEquals(3, HomeworkDue.pendingTotal(tasks, TODAY));
+        // 清单里的每一条都在计数里，底部「还有 N 份」才不会算出负数。
+        assertTrue(HomeworkDue.pendingTotal(tasks, TODAY) >= HomeworkDue.upcoming(tasks, TODAY,
+                HomeworkDue.HORIZON_DAYS).size());
+    }
+
+    @Test public void pendingTotalMatchesWindowedListWhenNothingIsBeyond() {
+        List<HomeworkDue.Task> tasks = Arrays.asList(
+                task("今天", millisAt(TODAY, 9, 0), HomeworkItem.Status.PENDING),
+                task("明天", millisAt(TODAY.plusDays(1), 9, 0), HomeworkItem.Status.PENDING));
+
+        assertEquals(HomeworkDue.upcoming(tasks, TODAY, HomeworkDue.HORIZON_DAYS).size(),
+                HomeworkDue.pendingTotal(tasks, TODAY));
+    }
+
     @Test public void undatedGoesLastWithoutInventedTime() {
         List<HomeworkDue.Task> tasks = Arrays.asList(
                 task("没时刻", 0L, HomeworkItem.Status.PENDING),

@@ -139,4 +139,27 @@ public final class HomeworkDue {
         dated.addAll(undated);
         return dated;
     }
+
+    /**
+     * 待完成且还没过截止日的条数，没填截止时间的也算；与 {@link #upcoming} 同一天级口径。
+     * 首页顶部「N 份作业」和空态里的「还有 N 份」都从这里出，两处不会对不上。
+     */
+    public static int pendingTotal(@NonNull List<Task> tasks, @NonNull LocalDate today) {
+        ZoneId zone = ZoneId.systemDefault();
+        int count = 0;
+        for (Task task : tasks) {
+            if (task.status() != HomeworkItem.Status.PENDING) {
+                continue;
+            }
+            if (task.deadlineMillis() <= 0L) {
+                count++;
+                continue;
+            }
+            LocalDate day = Instant.ofEpochMilli(task.deadlineMillis()).atZone(zone).toLocalDate();
+            if (!day.isBefore(today)) {
+                count++;
+            }
+        }
+        return count;
+    }
 }

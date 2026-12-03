@@ -813,3 +813,22 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **模拟器（Android 15）**：`HomeNextUiTest` 2 例在浅色、深色下分别通过；`CampusWorkspaceTest` 11/12，`overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），在干净 upstream/main（19bfde2）worktree 单独复跑同一用例同样失败，判定存量/环境问题，与本次无关。
 - **截图**：深色、浅色、空态各一张，本地复核，不入仓库。
 - **未验证**：真机。
+
+## 2026-12-03 首页：待交作业空态说清 7 天窗口，顶部计数改为全部待完成
+
+需求来源：实机反馈——作业页列着多条「待完成」，首页却写「暂无待交作业」「0 份作业」。排查确认不是 bug：`HomeworkDue.upcoming` 只看未来 7 天（`HORIZON_DAYS`，有专门测试锁定），截图里的作业都在三周后截止。用户确认改法：空态拆两行，先说「未来 7 天内没有截止的作业」，再给「还有 N 份作业待完成」；N 只数「待完成且未截止」（含没填截止时间的），N 为 0 回退「暂无待交作业」；量词用「份」；顶部「N 节课 · N 份作业」同步改为全部待完成，避免与卡片打架。
+
+| 位置 | 内容 |
+| --- | --- |
+| `home/HomeworkDue` | 新增 `pendingTotal(tasks, today)`：待完成且截止日不早于今天的条数，没填截止时间的也算，与 `upcoming` 同一天级口径（今天已过时刻的仍算，清单里也还列着）；顶部计数、卡头与空态都从这里出 |
+| `ui/MainActivity` | `loadTasks` 不再丢弃无截止时间的条目；顶部「N 份作业」、卡头「待交作业 N」与底部「还有 N 份」改用 `pendingTotal`；空态第一行分三种：未绑定 →「还没绑定学习通」；窗口内为空但还有待完成 →「未来 7 天内没有截止的作业」；真的没有 →「暂无待交作业」；第二行「还有 N 份作业待完成」（数字品牌色）只看 `pendingTotal > 0`，未绑定但自建作业在窗口外时也显示，与顶部计数一致 |
+| 布局/资源 | `textHomeworkEmpty` 外包一层竖向 LinearLayout，新增 `textHomeworkEmptyMore`（`text_label` / `fm_text_secondary` / 默认 gone）；第一行去掉 `maxLines=1`，大字号下折行而非截断；新增 `home_homework_empty_window`（天数来自 `HORIZON_DAYS`）与 `home_homework_empty_more` |
+| 测试 | `HomeworkDueTest` 新增 2 例：混合计数（今天已过时刻 / 三周后截止 / 没填截止 / 昨天截止 / 已提交 / 已完成无截止 → 3，并断言 `pendingTotal` 不少于清单条数）；全部落在窗口内时 `pendingTotal` 与清单条数一致 |
+
+已知取舍：① 窗口仍是 7 天，不放宽；② 没填截止时间的待完成作业现在会作为一行出现在首页清单末尾（标「未标注截止时间」，之前只在作业页），因为它们已计入总数，不显示会让「还有 1 份」找不到对应行；③ 底部「还有 N 份」现在同时包含窗口外与被折叠的行，统一由「全部 →」承接；④ 第二行数字用 `indexOf` 定位，依赖文案里只有这一个数字。
+
+验证（分口径）：
+
+- **自动化**：`:app:testDebugUnitTest` 739 条 0 失败（从 `build/test-results/**/TEST-*.xml` 汇总，较上一节 737 新增 2 条）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节一致）；`git diff --check` 通过。
+- **截图**：待补（浅色、深色各一张：窗口外有待完成的两行空态；再一张 N=0 的回退）。
+- **未验证**：真机。
