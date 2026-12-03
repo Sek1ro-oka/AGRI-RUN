@@ -6,13 +6,19 @@ import android.view.View;
 import android.view.animation.PathInterpolator;
 
 /** Interruptible touch feedback for discrete controls. */
-final class FinmoriMotion {
-    private static final PathInterpolator EASE_OUT = new PathInterpolator(.23f, 1f, .32f, 1f);
+public final class FinmoriMotion {
+    /** 统一的 UI 进入/反馈曲线：cubic-bezier(0.23, 1, 0.32, 1)。 */
+    public static final PathInterpolator EASE_OUT = new PathInterpolator(.23f, 1f, .32f, 1f);
     private FinmoriMotion() { }
+
+    /** 系统「移除动画」（animator 时长为 0）时，位移动效直接跳过。 */
+    public static boolean enabled() {
+        return ValueAnimator.areAnimatorsEnabled();
+    }
 
     static void press(View target) {
         target.setOnTouchListener((view, event) -> {
-            if (!ValueAnimator.areAnimatorsEnabled()) return false;
+            if (!enabled()) return false;
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 view.animate().scaleX(.98f).scaleY(.98f).setDuration(120).setInterpolator(EASE_OUT).start();
             } else if (event.getActionMasked() == MotionEvent.ACTION_UP
@@ -24,7 +30,7 @@ final class FinmoriMotion {
     }
 
     static void reveal(View target) {
-        if (!ValueAnimator.areAnimatorsEnabled()) return;
+        if (!enabled()) return;
         target.animate().cancel();
         target.setAlpha(.85f);
         target.animate().alpha(1f).setDuration(160).setInterpolator(EASE_OUT).start();
