@@ -2409,25 +2409,10 @@ public final class CampusRunActivity extends AppCompatActivity {
         DialogCampusRoutesBinding sheet = DialogCampusRoutesBinding.inflate(getLayoutInflater());
         BottomSheetDialog dialog = new BottomSheetDialog(this);
         sheet.routeList.removeAllViews();
-        boolean empty = customRoutes.isEmpty();
-        sheet.routeScroll.setVisibility(empty ? View.GONE : View.VISIBLE);
-        sheet.textNoRoutes.setVisibility(empty ? View.VISIBLE : View.GONE);
-        if (!empty) {
-            for (CampusRoute candidate : customRoutes) {
-                addRouteRow(sheet.routeList, candidate, dialog);
-            }
-            // 路线多时列表内部滚动，底部的「新增路线」「关闭」始终露在外面。
-            ViewGroup.LayoutParams scrollParams = sheet.routeScroll.getLayoutParams();
-            int available = getResources().getDisplayMetrics().heightPixels;
-            WindowInsetsCompat windowInsets = ViewCompat.getRootWindowInsets(binding.getRoot());
-            if (windowInsets != null) {
-                Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-                available -= bars.top + bars.bottom;
-            }
-            int maxListHeight = Math.max(dp(100), Math.min(dp(380), available - dp(260)));
-            scrollParams.height = Math.min(customRoutes.size() * dp(100), maxListHeight);
-            sheet.routeScroll.setLayoutParams(scrollParams);
+        for (CampusRoute candidate : customRoutes) {
+            addRouteRow(sheet.routeList, candidate, dialog);
         }
+        fitRouteList(sheet.routeScroll, sheet.textNoRoutes);
         sheet.buttonDrawRoute.setOnClickListener(v -> {
             dialog.dismiss();
             if (snapshot.isActive()) {
@@ -2458,6 +2443,29 @@ public final class CampusRunActivity extends AppCompatActivity {
         dialog.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
         dialog.show();
         ViewCompat.requestApplyInsets(sheet.getRoot());
+    }
+
+    /**
+     * 列表高度跟当前条数走：路线多时列表内部滚动，底部的「新增路线」「关闭」始终露在外面；
+     * 没有路线时换成提示文案。
+     */
+    private void fitRouteList(ViewGroup scroll, View emptyText) {
+        boolean empty = customRoutes.isEmpty();
+        scroll.setVisibility(empty ? View.GONE : View.VISIBLE);
+        emptyText.setVisibility(empty ? View.VISIBLE : View.GONE);
+        if (empty) {
+            return;
+        }
+        int available = getResources().getDisplayMetrics().heightPixels;
+        WindowInsetsCompat windowInsets = ViewCompat.getRootWindowInsets(binding.getRoot());
+        if (windowInsets != null) {
+            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            available -= bars.top + bars.bottom;
+        }
+        int maxListHeight = Math.max(dp(100), Math.min(dp(380), available - dp(260)));
+        ViewGroup.LayoutParams scrollParams = scroll.getLayoutParams();
+        scrollParams.height = Math.min(customRoutes.size() * dp(100), maxListHeight);
+        scroll.setLayoutParams(scrollParams);
     }
 
     private void addRouteRow(LinearLayout list, CampusRoute candidate, BottomSheetDialog dialog) {
@@ -2522,7 +2530,7 @@ public final class CampusRunActivity extends AppCompatActivity {
                 () -> showRouteEditDialog(candidate, dialog));
         swipe.addAction(getString(R.string.campus_route_delete),
                 getColor(R.color.campus_danger),
-                () -> deleteRoute(candidate, dialog));
+                () -> deleteRoute(candidate, dialog, swipe));
 
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2594,7 +2602,7 @@ public final class CampusRunActivity extends AppCompatActivity {
         return input;
     }
 
-    private void deleteRoute(CampusRoute candidate, BottomSheetDialog dialog) {
+    private void deleteRoute(CampusRoute candidate, BottomSheetDialog dialog, SwipeActionRow row) {
         boolean selected = route != null && route.id().equals(candidate.id());
         if (selected && claimOwnSession && snapshot.isActive() && !snapshot.singlePoint()) {
             toast(getString(R.string.campus_route_delete_running));
@@ -2607,14 +2615,18 @@ public final class CampusRunActivity extends AppCompatActivity {
         }
         customRoutes.remove(index);
         saveRoutes();
-        if (selected) {
-            applyRoute(customRoutes.isEmpty() ? null : customRoutes.get(0));
-        } else {
-            renderSetupValues();
-        }
-        dialog.dismiss();
-        toast(getString(R.string.campus_route_deleted, candidate.name()));
-        showRouteSheet();
+        // 弹层留在原地，只淡出这一行。重画地图与 Toast 都占主线程，放在淡出之后做，
+        // 否则淡出会被拖到半路停住，行先变透明、过半秒才收起。
+        FinmoriMotion.fadeAndRemove(row, () -> {
+            // 淡出期间用户可能已经选了别的路线：只有被删的仍是当前路线时才切到第一条。
+            if (route != null && route.id().equals(candidate.id())) {
+                applyRoute(customRoutes.isEmpty() ? null : customRoutes.get(0));
+            } else {
+                renderSetupValues();
+            }
+            fitRouteList(dialog.findViewById(R.id.routeScroll), dialog.findViewById(R.id.textNoRoutes));
+            toast(getString(R.string.campus_route_deleted, candidate.name()));
+        });
     }
 
     private int indexOfRoute(String id) {

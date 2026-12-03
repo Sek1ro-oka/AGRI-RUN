@@ -3,6 +3,7 @@ package org.localroute.app.ui;
 import android.animation.ValueAnimator;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.PathInterpolator;
 
 /** Interruptible touch feedback for discrete controls. */
@@ -34,5 +35,25 @@ public final class FinmoriMotion {
         target.animate().cancel();
         target.setAlpha(.85f);
         target.animate().alpha(1f).setDuration(160).setInterpolator(EASE_OUT).start();
+    }
+
+    /**
+     * 淡出后把行从父容器移除，再执行 {@code after}（更新汇总、空态）；「移除动画」时直接执行。
+     * 淡出期间行可能已被别处移除（弹层关闭、整表重建），那时只执行 {@code after}。
+     */
+    public static void fadeAndRemove(View row, Runnable after) {
+        Runnable onGone = () -> {
+            if (row.getParent() instanceof ViewGroup) {
+                ((ViewGroup) row.getParent()).removeView(row);
+            }
+            after.run();
+        };
+        if (!enabled()) {
+            onGone.run();
+            return;
+        }
+        row.animate().cancel();
+        row.animate().alpha(0f).setDuration(140).setInterpolator(EASE_OUT)
+                .withEndAction(onGone).start();
     }
 }

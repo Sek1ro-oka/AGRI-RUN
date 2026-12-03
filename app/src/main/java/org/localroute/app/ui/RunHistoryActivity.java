@@ -77,6 +77,15 @@ public class RunHistoryActivity extends AppCompatActivity {
 
     private void render() {
         List<RunRecord> records = RunHistoryStore.load(this);
+        renderSummary(records);
+        binding.historyList.removeAllViews();
+        for (RunRecord record : records) {
+            binding.historyList.addView(row(record));
+        }
+    }
+
+    /** 汇总与空态单独更新：单条删除只换一行，不必整表重建。 */
+    private void renderSummary(List<RunRecord> records) {
         RunStats stats = RunStats.of(records, System.currentTimeMillis());
         binding.textTotalDistance.setText(CampusFormat.kilometers(stats.totalMeters()));
         binding.textRunCount.setText(getString(R.string.run_history_count_unit, stats.runCount()));
@@ -88,10 +97,6 @@ public class RunHistoryActivity extends AppCompatActivity {
                 CampusFormat.kilometers(stats.bestMeters()),
                 CampusFormat.time(stats.totalActiveMillis())));
         binding.textEmpty.setVisibility(records.isEmpty() ? View.VISIBLE : View.GONE);
-        binding.historyList.removeAllViews();
-        for (RunRecord record : records) {
-            binding.historyList.addView(row(record));
-        }
     }
 
     private View row(RunRecord record) {
@@ -143,7 +148,7 @@ public class RunHistoryActivity extends AppCompatActivity {
         swipe.setContent(content);
         swipe.addAction(getString(R.string.campus_route_delete),
                 ContextCompat.getColor(this, R.color.campus_danger),
-                () -> confirmDelete(record));
+                () -> confirmDelete(record, swipe));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         params.topMargin = dp(2);
@@ -157,7 +162,7 @@ public class RunHistoryActivity extends AppCompatActivity {
                 : getString(R.string.run_history_loops_no_target, record.loops());
     }
 
-    private void confirmDelete(RunRecord record) {
+    private void confirmDelete(RunRecord record, SwipeActionRow row) {
         String when = new SimpleDateFormat(getString(R.string.run_history_date), Locale.CHINA)
                 .format(new Date(record.endedAtMillis()));
         new MaterialAlertDialogBuilder(this)
@@ -165,8 +170,18 @@ public class RunHistoryActivity extends AppCompatActivity {
                 .setMessage(getString(R.string.run_history_delete_confirm, when))
                 .setPositiveButton(R.string.campus_route_delete, (dialog, which) -> {
                     RunHistoryStore.remove(this, record.id());
-                    render();
-                    toast(getString(R.string.run_history_deleted));
+                    Runnable done = () -> toast(getString(R.string.run_history_deleted));
+                    if (row.getParent() == null) {
+                        // 确认框开着时离开过页面，列表已在 onResume 里重建过，行是重建后的：整表重画。
+                        render();
+                        done.run();
+                        return;
+                    }
+                    // 只淡出被删的这一行，汇总等行消失后再换，其余行不重建。
+                    FinmoriMotion.fadeAndRemove(row, () -> {
+                        renderSummary(RunHistoryStore.load(this));
+                        done.run();
+                    });
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
