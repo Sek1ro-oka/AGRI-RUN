@@ -121,18 +121,48 @@
                                 android:textSize="@dimen/text_label"
                                 android:maxLines="1"
                                 android:ellipsize="end" />
-                            <TextView
-                                android:id="@+id/textNextPill"
-                                android:layout_width="wrap_content"
+                            <!-- 课前 ±10 分钟或正在上课时，「定位到教室」直接放在倒计时药丸同一行右侧；
+                                 药丸在权重容器里，字体放大时由药丸自身省略，入口不被挤出卡片。 -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="@dimen/space_xl"
-                                android:background="@drawable/bg_home_pill"
-                                android:paddingHorizontal="@dimen/space_xl"
-                                android:paddingVertical="@dimen/space_sm"
-                                android:textColor="@color/fm_on_brand"
-                                android:textSize="@dimen/text_caption"
-                                android:textStyle="bold"
-                                android:maxLines="1" />
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="horizontal">
+                                    <TextView
+                                        android:id="@+id/textNextPill"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:background="@drawable/bg_home_pill"
+                                        android:paddingHorizontal="@dimen/space_xl"
+                                        android:paddingVertical="@dimen/space_sm"
+                                        android:textColor="@color/fm_on_brand"
+                                        android:textSize="@dimen/text_caption"
+                                        android:textStyle="bold"
+                                        android:maxLines="1"
+                                        android:ellipsize="end" />
+                                </LinearLayout>
+                                <TextView
+                                    android:id="@+id/buttonClassSpot"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="?attr/selectableItemBackgroundBorderless"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:gravity="center"
+                                    android:minHeight="@dimen/touch_min"
+                                    android:paddingHorizontal="@dimen/space_sm"
+                                    android:text="@string/home_spot_action"
+                                    android:textColor="@color/fm_link"
+                                    android:textSize="@dimen/text_label"
+                                    android:textStyle="bold"
+                                    android:visibility="gone" />
+                            </LinearLayout>
                         </LinearLayout>
                         <LinearLayout
                             android:id="@+id/nextEmpty"

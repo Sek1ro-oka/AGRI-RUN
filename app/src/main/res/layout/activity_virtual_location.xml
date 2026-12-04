@@ -204,6 +204,15 @@
         android:paddingTop="@dimen/space_2xl"
         android:paddingBottom="@dimen/space_3xl">
         <TextView
+            android:id="@+id/textSpotLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_xs"
+            android:textColor="@color/fm_link"
+            android:textSize="@dimen/text_label"
+            android:textStyle="bold"
+            android:visibility="gone" />
+        <TextView
             android:id="@+id/textVirtualTarget"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

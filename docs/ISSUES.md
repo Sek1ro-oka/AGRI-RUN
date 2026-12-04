@@ -1010,3 +1010,28 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **独立审查**：提 PR 前跑了一轮只读审查，两条意见都采纳——小屏每分钟闪一下（见取舍 ③）；仓库没有用例覆盖分钟刷新（已加 `minuteTickOnlySchedulesWhileResumed`）。生命周期对称、`updateHandler` 复用、分钟对齐与改时行为、`render()` 不动滚动位置这几项审查未发现问题。
 - **截图**：没有界面改动，未截图；探针日志存放在仓库外的本地目录复核，不入库。
 - **未验证**：真机。
+
+## 2026-12-03 课前 ±10 分钟一键虚拟定位到教室（Issue #150，评审修复后待真机验证）
+
+需求来源：Issue #150「根据课前±10min的课程信息一键虚拟定位到对应教室（教室坐标通过激活码激活，参考 ZNLU）」。验收要点：教室名只精确到楼栋、不处理房号；上课前 10 分钟内（含正在上课）可从首页/提醒处一键把虚拟定位设到该楼坐标；未激活、楼栋认不出或坐标待补都要明确提示；纯逻辑有 JVM 单测。学院楼（学 1–学 9、学 12–学 19）缺实测坐标，按用户 2026-12-03 指示另开 #153「[选做] 补齐学院楼学1–学9、学12–学19 的楼栋坐标」，**不作为本 issue 验收项**。
+
+| 位置 | 内容 |
+| --- | --- |
+| `study/ClassroomDirectory`（新） | 纯 Java 楼栋表。`buildingOf(String)` 先归一化教室名（去空白、全角数字转半角、破折号统一、转小写），再只认开头的楼栋前缀：「教学主楼」优先于「教N」，`教1`–`教5` 合并为键 `教1-5`、`教6` 单列、`学N` 保留楼号；`hasPoint`/`pointOf`/`locate`/`points()`。已收录 5 个实测条目（教1-5、教6、教学主楼、学10、学11），其余学院楼「楼栋认得出但坐标为 null」 |
+| `study/ClassroomSpot`（新） | 纯 Java。`of(course,schedule,nowMinutes)` 把一节课换算成楼栋、坐标、起止钟点与「是否正在上」；`Spot.withinLeadWindow(nowMinutes)` 判定「现在该去教室」——正在上课，或距开始不超过 `WINDOW_MINUTES`=10 分钟；已下课的课不算（`minutesUntilStart` 课后返回 0，不能靠它判定）。选哪节课由界面层决定，本类不再自行挑课 |
+| `study/ClassroomUnlock`（新） | 复用 `PresetUnlock` 的 `campus_run` 偏好与 `presets_unlocked` 标记——同一个 ZNLU 码，不新增第二个激活入口；`isUnlocked(Context)`、`locate(Context,classroom)`（未激活返回 null，调用方据此不出现入口） |
+| `ui/VirtualLocationActivity` | 新增 `intentFor(Context,GeoPoint,String label,boolean autoStart)` 与 `EXTRA_TARGET_LAT/LON/LABEL/AUTO_START`；`applyIncomingTarget()` 在 `onCreate` 里按 extras 调既有 `applyPoint(point,true)`（空闲只预览，单点保持中记成「待确认」），非法坐标 `DiagnosticLog.warn` 后忽略；`maybeAutoStart()` 等地图首帧就绪（`initialFocusDone` 分支）后才 `startHold()`；`render()` 增加 `textSpotLabel`「已按课表选好教室：…」 |
+| `ui/MainActivity` | `renderNext(plan, schedule, nowMinutes)` 末尾调 `renderSpotAction(...)`：入口只认大卡那节课（`plan.hero()`）——非当天、未解锁、教室名为空、未进入时间窗（`withinLeadWindow`）都不出现；`hasPoint` 时在倒计时药丸右侧显示绿色「定位到教室」，点击 `openClassSpot` → `VirtualLocationActivity.intentFor(..., true)`；楼栋坐标待补时显示灰色「该楼坐标待补」且不可点。评审决定：不单独建横幅卡片（2026-12-03） |
+| `study/ClassReminderReceiver` | 课前提醒通知新增「定位到教室」action（`PendingIntent.getActivity`，请求码 `notificationId+1`，带 `FLAG_ACTIVITY_NEW_TASK`）；`locateIntent()` 只在教室真能查到坐标时返回 intent——未解锁、楼栋认不出、坐标待补都不挂按钮，避免点下去没反应 |
+| `res/layout/activity_main.xml` | `textNextPill` 外套一行水平 LinearLayout：药丸 + `Space` + `buttonClassSpot` 文本链接（`minHeight=@dimen/touch_min`、`?attr/selectableItemBackgroundBorderless`、默认 gone）；不新增独立卡片 |
+| `res/layout/activity_virtual_location.xml` | 底部卡片 `textVirtualTarget` 上方新增 `textSpotLabel`（默认 gone） |
+| `res/values/strings.xml` | 新增 `virtual_spot_incoming`、`home_spot_action`、`home_spot_missing_short`、`study_reminder_action_locate`、`study_spot_label` 共 5 条；原 8 条中的 `home_spot_upcoming`/`home_spot_live`/`home_spot_missing_point`/`study_spot_short` 随横幅退场删除 |
+| 测试 | 新增 `ClassroomDirectoryTest`（8 例：教1–5 合并／教6 独立／教学主楼优先／学10 学11 共用主楼坐标／待补楼栋与认不出区分／未知名返回 null／全角数字与空格归一化／坐标表只含 5 个实测条目）与 `ClassroomSpotTest`（7 例：已有坐标／待补楼栋／认不出／时间窗边界含等号／刚出窗外不含／正在上课在内／已下课不算） |
+
+已知取舍：① 教室坐标只到楼栋，同一栋不同房间共用一点（#150 明确要求，误差允许）；② 坐标表编进 APK，激活码只是「默认不主动暴露」的本地开关，不加密、不联网上报，与 A操/B操/衣锦 预设路线同构；③ 未激活时大卡里不出现任何入口，不在首页暴露校内数据的存在；④ 楼栋认得出但坐标待补（学1–学9、学12–学19，见 #153）时显示灰色「该楼坐标待补」，既不静默失败也不给假入口；⑤ 从首页/通知跳进虚拟定位页时，空闲状态只预览目标、由 `AUTO_START` 决定是否自动开始；单点保持中则按既有规则记成「待确认」，不因一次外部跳转就直接挪走别的应用正在读的位置；⑥ 自动开始仍等地图首帧就绪，模拟位置权限没配好时照旧走原有权限与提示流程，失败会留在错误态提示重试；⑦ 入口选课只认首页大卡那节课：正在上的课与 10 分钟内另一节并存时只给大卡那节（原独立横幅按「最近开始」选课，会和大卡指向不同课；2026-12-03 评审拍板并入大卡、不再单独建卡片）；⑧ 课前提醒通知的「定位到教室」按钮不判断 10 分钟窗口（2026-12-03 评审决定保持现状）：提醒提前量设得更长时按钮出现得更早，点按视为用户主动动作；⑨ 课表页本身没有额外加按钮，入口是首页大卡与课前提醒通知（#150 的「首页/课表/提醒处」按其中一处即可满足）。
+
+验证（分口径）：
+
+- **自动化（本机，变基到 main `d03d7d1` 后重跑）**：`:app:testDebugUnitTest` 757 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 921 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（较上一节 +1：入口行自适应包裹层触发 TooDeepLayout）。
+- **模拟器实测（Android 15，1080×2340）**：种「周四第 1 节 教6-305」与「学3-105」课程，横幅并入大卡后的四态（正在上课／2 分钟后上课／坐标待补灰色不可点／未激活无入口）与浅色模式截图核对；点「定位到教室」进虚拟定位页自动开始单点保持并显示「已按课表选好教室」；课前提醒通知 action 点击跳转同页。截图不入库。
+- **未验证**：真机。
