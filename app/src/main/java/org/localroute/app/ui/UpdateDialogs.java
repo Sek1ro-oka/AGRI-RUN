@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -17,6 +20,7 @@ import org.localroute.app.update.UpdateManager;
  * 更新弹窗：更新页的手动检查与首页的启动静默检查共用同一套文案与按钮。
  *
  * <p>弹窗展示即记为「已提醒过这个版本」，两个入口不会对同一版本重复打扰。
+ * 正文只放清理后的摘要（最多 8 行），完整说明交给发布页。
  */
 public final class UpdateDialogs {
 
@@ -34,20 +38,38 @@ public final class UpdateDialogs {
                                  boolean automatic,
                                  @NonNull Runnable downloadAction) {
         UpdateManager.markPrompted(activity, release.versionName());
-        String notes = release.notes().isEmpty()
-                ? activity.getString(R.string.home_update_no_notes) : release.notes();
+        String notes = release.notes();
+        if (notes.isEmpty()) {
+            notes = activity.getString(R.string.home_update_no_notes);
+        }
+        View view = LayoutInflater.from(activity).inflate(R.layout.dialog_update_found, null);
+        ((TextView) view.findViewById(R.id.textUpdateVersionLine)).setText(
+                activity.getString(R.string.home_update_version_line,
+                        BuildConfig.VERSION_NAME, release.versionName()));
+        ((TextView) view.findViewById(R.id.textUpdateNotes)).setText(notes);
+
+        TextView link = view.findViewById(R.id.linkUpdateNotes);
         if (release.apkUrl() == null) {
-            notes = notes + "\n\n" + activity.getString(R.string.home_update_no_apk);
+            // 主按钮已经是「打开发布页」，不再重复给第二个入口。
+            link.setVisibility(View.GONE);
+        } else {
+            link.setOnClickListener(v -> openReleasePage(activity, release.pageUrl()));
         }
+
+        String caption = release.apkUrl() == null
+                ? activity.getString(R.string.home_update_no_apk) : "";
         if (automatic) {
-            notes = notes + activity.getString(R.string.home_update_auto_hint);
+            String auto = activity.getString(R.string.home_update_auto_note);
+            caption = caption.isEmpty() ? auto : caption + "\n" + auto;
         }
-        String message = activity.getString(R.string.home_update_dialog_message,
-                BuildConfig.VERSION_NAME, release.versionName(), notes);
+        TextView captionView = view.findViewById(R.id.textUpdateCaption);
+        captionView.setText(caption);
+        captionView.setVisibility(caption.isEmpty() ? View.GONE : View.VISIBLE);
+
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(activity)
                 .setTitle(activity.getString(R.string.home_update_dialog_title,
                         release.versionName()))
-                .setMessage(message)
+                .setView(view)
                 .setNegativeButton(automatic
                         ? R.string.home_update_ignore : R.string.campus_cancel, null)
                 .setPositiveButton(release.apkUrl() == null

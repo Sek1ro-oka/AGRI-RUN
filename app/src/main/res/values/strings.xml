@@ -891,9 +891,11 @@
     <string name="home_update_recheck">重新检查</string>
     <string name="home_update_downloaded">版本 %1$s 已下载，点击安装</string>
     <string name="home_update_dialog_title">发现新版本 %1$s</string>
-    <string name="home_update_dialog_message">当前版本 %1$s → 新版本 %2$s\n\n%3$s</string>
+    <string name="home_update_version_line">当前版本 %1$s → %2$s</string>
+    <string name="home_update_notes_label">更新内容</string>
+    <string name="home_update_notes_link">查看完整更新说明 ›</string>
+    <string name="home_update_auto_note">这个版本只自动提醒一次，之后可在「设置 · 检查更新」里查看。</string>
     <string name="home_update_ignore">暂不更新</string>
-    <string name="home_update_auto_hint">\n\n这个版本不再自动提醒；之后可在「设置 · 检查更新」里查看。</string>
     <string name="home_update_no_notes">该版本没有填写更新说明。</string>
     <string name="home_update_no_apk">这个版本没有附带 APK，可以打开发布页查看。</string>
     <string name="home_update_download">下载并安装</string>
@@ -1029,30 +1031,24 @@
     <string name="widget_pin_got_it">知道了</string>
     <string name="settings_open_failed">无法打开系统设置，请手动到应用信息里检查权限。</string>
 
-    <!-- 提醒中心：所有会主动通知的事，加上不发通知但会改上课安排的事。 -->
+    <!-- 提醒中心：两个可开关的提醒，加一条系统通知状态。 -->
     <string name="app_settings_reminders_title">提醒中心</string>
     <string name="app_settings_reminders_subtitle">%1$d 项会主动通知 · %2$d 项已排到下一次</string>
     <string name="app_settings_reminders_subtitle_none">目前没有会主动通知的提醒</string>
-    <string name="app_settings_reminders_intro">这里列出所有会主动通知你的事，以及不发通知但会改上课安排的事。</string>
     <string name="reminder_kind_class">课前提醒</string>
     <string name="reminder_kind_homework">作业截止提醒</string>
-    <string name="reminder_kind_adjustment">调课与节假日</string>
-    <string name="reminder_kind_season">作息换季</string>
-    <string name="reminder_kind_update">版本更新</string>
     <string name="reminder_status_off">没开，不会通知</string>
     <string name="reminder_status_off_no_start">开关开着，但没设开学日期，算不出哪天有课</string>
     <string name="reminder_status_fire">下次 %1$s</string>
     <string name="reminder_status_nothing">开着，但近期没有可提醒的内容</string>
-    <string name="reminder_status_adjust_none">近期没有安排</string>
-    <string name="reminder_status_adjust_next">%1$d 条待生效，最近一条：%2$s</string>
-    <string name="reminder_status_season_next">%1$s自动换成%2$s作息</string>
-    <string name="reminder_status_season_pinned">手动选过作息，不会自己变</string>
-    <string name="reminder_status_update">启动时静默检查，新版本只提醒一次</string>
-    <string name="reminder_center_open_notifications">系统通知设置</string>
-    <string name="reminder_center_open_study">课表与作业提醒设置</string>
+    <string name="app_settings_system_notifications">系统通知</string>
+    <string name="app_settings_notifications_allowed">已允许</string>
+    <string name="app_settings_notifications_blocked">未允许，提醒不会出现</string>
+    <string name="reminder_center_late_link">可能晚到，去开启 ›</string>
+    <string name="reminder_center_done">关闭</string>
+    <string name="reminder_center_settings">提醒设置</string>
     <string name="app_settings_exact_alarm_title">课前提醒可能晚到</string>
     <string name="app_settings_exact_alarm_body">开启「闹钟和提醒」权限后系统才会准点触发；小米/红米建议同时允许自启动</string>
     <string name="app_settings_exact_alarm_action">去开启</string>
-    <string name="reminder_center_exact_alarm_hint">「闹钟和提醒」权限未开启：课前提醒可能晚到几十分钟，关掉此弹窗后可在「提醒中心」下方的「课前提醒可能晚到」处开启。</string>
     <string name="widget_pin_unsupported">当前桌面不支持应用直接添加。请长按桌面空白处 → 「小组件」 → 选择「%1$s」。</string>
 </resources>

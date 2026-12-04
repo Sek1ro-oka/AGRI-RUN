@@ -902,6 +902,113 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 740 条 0 失败（从 `build/test-results/**/TEST-*.xml` 汇总，较上一节 739 新增 1 条，`ClassReminderPlannerTest` 16→17）；`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，构建缓存命中），0 失败；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
 - **截图**：待补（真机：设置页条件行的显示与授权后消失）。
 - **未验证**：真机（授权后的准点性、HyperOS 下的实际触发时间、条件行点击后的系统页面）。
+## 2026-12-03 设置页弹窗：提醒中心改开关式，更新弹窗改摘要式，组件补预览图
+
+需求来源：真机截图反馈——提醒中心弹窗「信息密度奇怪」（一句功能说明 + 五行流水账 + 三个挤成三行的按钮）；添加小组件的系统确认页只剩一个应用图标（provider 的 `previewLayout` 是 Android 12+ 字段，HyperOS 认的是 `previewImage`）；更新弹窗的说明虽经 cleanNotes 半清理，但仍会漏出「!截图」、行首「- 」等 Markdown 残迹。用户选定：提醒中心砍到三行并改开关式（课前提醒与闹钟准点合并进副行）、更新弹窗用摘要 + 完整说明链接、两个组件补真实预览图（4×2 与 4×3 仍为同一 provider，拖高自适应，不拆入口）。
+
+| 位置 | 内容 |
+| --- | --- |
+| `ui/AppSettingsActivity` + `dialog_reminder_center`（新） | 提醒中心只剩三行：课前提醒、作业截止提醒（MaterialSwitch，点了立即保存并重排对应闹钟，与设置页同一套存储接口）、系统通知（系统权限只展示「已允许 / 未允许，提醒不会出现」，点击跳系统通知设置）；「闹钟和提醒」未授权时课前提醒副行追加品牌色「可能晚到，去开启」，点击跳系统特殊权限页；底部「关闭 / 提醒设置」两个按钮。删除旧的流水账渲染（`reminderDetail`/`kindLabelRes`）与 12 条不再使用的提醒文案 |
+| `update/UpdateChecker.cleanNotes` | 清理补强（弹窗与更新页共用一处）：图片连语法整行删除（此前会漏出「!截图」）、行首列表符统一成「·」、再去 `__`/`~~`/引用号/HTML 标签；表格压成「A · B · C」的既有行为不变；`UpdateCheckerTest` 新增 2 例（图片/列表/引用/HTML 清理、表格转点分） |
+| `ui/UpdateDialogs` + `dialog_update_found`（新） | 更新弹窗改为版本行 + 清理后摘要（最多 8 行）+「查看完整更新说明 ›」（打开发布页）+ 小字（自动提醒说明 / 无 APK 提示）；无 APK 时隐藏文字链（主按钮已是「打开发布页」）；手动检查与启动静默检查共用逻辑不变 |
+| `drawable-nodpi` + 两个 provider XML | 新增 `preview_widget_today.png`（320×320）与 `preview_widget_wide.png`（640×320），按真实组件布局与配色渲染，配到 `android:previewImage`；`previewLayout` 保留给原生桌面。按 MIUI 系桌面的惯例，添加确认页会改显真实预览而不是应用图标（真机待验证） |
+| 文案 | 新增系统通知状态、提醒中心按钮、更新弹窗版本行/摘要标题/完整说明链接等；删除 `home_update_dialog_message`、`home_update_auto_hint`、`reminder_center_*` 等旧句 |
+
+已知取舍：① 系统通知不做成开关——App 关不掉系统权限，做成开关会变成「点一下跳系统页」的假开关；② 提醒中心不再展示调课/换季/更新三条只读信息（用户确认砍掉），这些信息仍可在各自入口查看；③ 预览图是静态浅色 PNG（`previewImage` 不分主题），深色模式下组件外观以实际添加后为准；④ 4×2 与 4×3 不拆成两个入口，仍是同一 provider 的两种尺寸。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 742 条 0 失败（从 `build/test-results/**/TEST-*.xml` 汇总，较上一节 740 新增 2 条 `UpdateCheckerTest`）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **预览**：提醒中心与更新弹窗先用内嵌可视化确认版式；两张组件预览图按真实布局比例渲染并逐张目检。
+- **截图**：待补（真机：提醒中心开关操作、更新弹窗、HyperOS 添加组件确认页）。
+- **未验证**：真机（开关立即生效后的闹钟重排、MaterialSwitch 在弹窗里的观感、HyperOS 是否显示 previewImage）。
+
+## 2026-12-03 滑动操作行：松手速度判定 + ease-out 回弹（模拟器已验证）
+
+需求来源：动效计划 003。`SwipeActionRow`（跑步记录删除、路线弹层的修改/删除、定位点的重命名/删除共用）松手只看位移是否过半，快速一甩（位移很小）停不到想要的一边；`settle()` 用的是 `ViewPropertyAnimator` 默认插值器。用户指示：001–005 逐条独立 PR，核验通过后直接合入。
+
+| 位置 | 内容 |
+| --- | --- |
+| `ui/SwipeActionRow.SwipeTouchListener` | DOWN 新建 `VelocityTracker`（已存在先 `recycle()`），MOVE 记录采样；UP / CANCEL 时速度优先：`computeCurrentVelocity(1)` 得到 px/ms，向左甩（vx < −0.11）展开、向右甩（vx > 0.11）收起，否则按位移是否过半。tracker 在 UP / CANCEL 的每条路径和 `onDetachedFromWindow` 归还 |
+| `ui/SwipeActionRow.track()` | tracker 喂的是屏幕坐标：内容层跟手移动，视图收到的局部坐标几乎不变，直接 `addMovement(event)` 量不到速度；实现为复制事件并 `offsetLocation(raw − local)` 后再记录 |
+| `ui/SwipeActionRow.settle()` / `close()` | 合并为 `animateTo()`：160ms + `FinmoriMotion.EASE_OUT`；`enabled()` 为 false 时直接 `setTranslationX` 落位，拖动跟手不变 |
+| 未动 | `ACTION_WIDTH_DP=72`、touchSlop 判定、竖滑让渡、点击行为、三处调用方 |
+
+已知取舍：① 阈值 0.11 px/ms 照计划字面值，没按密度换算：在 2.75 密度上约 40dp/s，略低于系统最小甩动速度 50dp/s（审查代理建议直接用 `getScaledMinimumFlingVelocity()`）。偏低的后果是「位移过半」兜底只在松手前有停顿时才起作用，边拖边松基本都判成甩；真机上是否太灵要试过才知道，本支按计划值不动。② tracker 喂屏幕坐标，与计划写的 `addMovement(event)` 不同：计划没预见局部坐标跟着内容层走，直接喂的话真实触摸下速度约为 0，速度判定形同虚设（模拟器真实注入可复现：换成屏幕坐标后 90px 轻甩能展开）。③ CANCEL 走同一条判定，但系统的 `VelocityTracker` 收到 CANCEL 会清空采样，速度为 0，实际落回位移判定——手势被打断时不擅自展开。④ 竖滑让渡后不再记录采样（审查代理提出）：让渡后不会再变成横拖，省掉竖向滚动时每帧复制事件的开销。⑤ 没做拖过边界的橡皮筋阻尼（计划明确不做）。⑥ 顺带发现、未改：跑步记录页的滑动行内容层没有不透明背景（另两处调用方设了 `campus_row_bg`），收起状态下「删除」按钮直接透出来、和里程数字叠在一起；本支按边界不动调用方，留待单独处理。
+
+验证（分口径）：
+
+- **自动化（本机，变基到 #154 之后的 main 上重跑）**：`:app:testDebugUnitTest` 742 条（比变基前多 3 条，来自 main 上新并入的 #152 / #154，本支不增不减），`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，Gradle 判定 up-to-date，沿用上次结果），合计 906 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与变基前持平）；`git diff --check` 通过。
+- **模拟器实测（Android 15，原生 1080×2340 @440，密度 2.75，按钮宽 198px、「一半」99px，touchSlop 22px；动画时长 10× / 1× / 关闭三档各跑一轮）**：临时探针（未入库）打开跑步记录页（种 3 条记录），对第一行的内容层派发手势并逐帧采样 `translationX`，另用反射确认 `velocityTracker` 字段在手势进行中非空、结束后为空。九个用例三档判定一致：
+  - 轻甩 48px（不足一半，64ms 内，tracker 量到 −0.75 px/ms）→ 展开（−198）；展开后右甩 +40px（+0.63 px/ms）→ 收起。
+  - 慢拖 0.05 px/ms：拖到 −120（过半）→ 展开；拖到 −60 → 收起。
+  - 拖到 −150 后立刻反手回拖 40px 再松手（停在 −110，过半，末速 +1.2 px/ms）→ 收起；从 −110 单调回到 0，没有回跳。
+  - 快拖后停 200ms 再松手：速度归零，−48 → 收起、−120 → 展开（位移兜底生效）。
+  - 横拖中收到 CANCEL：速度 0，−48 → 收起（见取舍 ③）。
+  - 真实注入（`injectInputEvent`，走完整分发链路，局部坐标跟着内容层走）轻甩 90px（不足一半）→ 展开。
+  - 轻点：DOWN / UP 都返回 true；竖滑：首个竖向 MOVE 返回 false 让渡，位移保持 0。
+  - tracker：九个手势与真实注入结束后都为空；手势中途关闭页面（`onDetachedFromWindow`）后 800ms 内为空。
+  - 回弹曲线：10× 下慢拖收起从 −60 起，+87ms −52.0（已走 13%）、+353ms −20.8（65%）、+598ms −6.9（89%）、约 +1600ms 到 0——起步快、收尾慢；1× 下轻甩展开从 −48 起，+46ms −153.8（已走 71%）、+147ms −196.2（99%）、约 +160ms 到位；所有回弹采样单调、无回跳。
+  - 关闭动画：九个用例松手后的第一次采样就在目标位（−198 或 0），判定不变。
+  - 手感三档是在变基前的提交上量的；变基只并入 #152 / #154（课前提醒、设置页弹窗），不涉及滑动行。
+- **模拟器连接测试（原生配置，全部 7 个仪器测试类）**：36 条 35 过（变基后重跑，数字不变），`CampusWorkspaceTest.overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与「悬浮窗」「课表」两节记录的基线失败一致。`RunHistoryActivity` / `VirtualLocationActivity` 没有既有 UI 用例。
+- **独立审查**：提 PR 前跑了一轮只读审查代理，两条意见——阈值偏低未按密度换算（记为取舍 ①，未改）、竖滑让渡后仍每帧复制事件（已改，见取舍 ④）。
+- **截图**：10× 下轻甩展开的 150 / 550 / 1900ms 连拍存放在仓库外的本地目录复核，不入库。
+- **未验证**：真机。
+
+## 2026-12-03 滑动删除：被删行淡出后就地移除，不再整表重建（模拟器已验证）
+
+需求来源：动效计划 004。三处共用 `SwipeActionRow` 的列表（跑步记录、路线弹层、定位点弹层）删除后都是整表重建，被删行瞬间消失、其余行瞬间上移。用户指示：001–005 逐条独立 PR，核验通过后直接合入。
+
+| 位置 | 内容 |
+| --- | --- |
+| `ui/FinmoriMotion.fadeAndRemove(row, after)`（新增） | 行做 140ms 的淡出（alpha 1→0，`EASE_OUT`），结束后把行从父容器移除再执行 `after`；「移除动画」时直接执行。淡出期间行已被别处移除（弹层关闭、整表重建）时只执行 `after` |
+| `ui/RunHistoryActivity` | `confirmDelete(record, row)`：确认后只淡出这一行，淡完更新汇总与空态（`render()` 拆出 `renderSummary`），其余行不重建。确认框开着时离开过页面的，列表已在 `onResume` 里重建，行引用已脱离窗口，这时走原来的整表 `render()`；「清空全部记录」也仍走 `render()` |
+| `ui/VirtualLocationActivity` | `deleteMapPoint(point, dialog, row)`：弹层留在原地（原来是关掉弹层再重开），淡完移除该行并按新条数收窄列表或切到空态（`showMapPointsSheet` 拆出 `fitMapPointList`） |
+| `ui/CampusRunActivity` | `deleteRoute(candidate, dialog, row)`：同样留在原地（`showRouteSheet` 拆出 `fitRouteList`）；被删的是当前路线时，淡完再切到第一条 |
+| 未动 | 确认对话框与文案、存储格式、`SwipeActionRow`、`StudyActivity`；三处都没有加 `LayoutTransition` |
+
+已知取舍：① 与计划描述的差异：计划把三处都写成「整表 `removeAllViews` + 逐行重新 addView」，实际上路线弹层与定位点弹层是「关掉弹层再重开」，而且没有确认框（滑动删除直接生效）。按计划 Target 的意图改成弹层留在原地、就地移除该行；副作用是删完后弹层不再重开、列表滚动位置保持。② Toast 与路线重画挪到淡出之后：`Toast.show()` 和 `applyRoute()` 都占主线程，夹在点击与淡出之间时行会先变透明、过约半秒才收起（模拟器 1× 对照实验：把 Toast 挪走后收起从约 700ms 降到约 200ms）。文案不变，只晚 140ms 出现。③ 因为 `applyRoute` 推迟了 140ms，回调里改成「被删路线仍是当前路线时才切到第一条」，避免淡出期间用户已经选了别的路线却被覆盖。④ 其余行在移除后一次性上移、弹层高度一次性收窄，没有做位移补间（计划明确不做）。⑤ 弹层开着时如果 `onResume` 重新导入了预设路线，开着的列表不会自动补上，重新打开弹层即可（原来是每次删除都重开，顺带刷新）。⑥ 顺带发现、未改（同 003）：跑步记录页的滑动行内容层没有不透明背景，收起状态下「删除」按钮透出来。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 742 条（改动后重跑），`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，Gradle 判定 up-to-date，沿用上次结果），合计 906 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总，本支不增不减）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **模拟器实测（Android 15，原生 1080×2340 @440；动画时长 10× / 1× / 关闭三档各跑一轮）**：临时探针（未入库）分别打开跑步记录页（种 3 条记录）、定位点弹层（种 3 个点）、路线弹层（3 条预设），点行尾的「删除」（跑步记录另点确认框），以点击生效的那一帧为零点、另起线程采样被删行的不透明度与是否还在列表里、其余行、列表高度 / 空态 / 汇总。
+  - 10×：三处都只淡出被删行，140ms × 10 = 1.4 秒走完（这一档每处连拍三张图，截图会拖住帧几百毫秒，移除时刻因此略晚）。定位点弹层 +151ms 不透明度 0.66、+303ms 0.40、+553ms 0.09，约 +1600ms 移除并把列表高度从 546 收到 364；路线弹层 +153ms 0.71、+704ms 0.08，约 +1900ms 移除、高度 825→550；跑步记录（最终代码复跑）+300ms 0.54、+550ms 0.23、+702ms 0.07，约 +1600ms 移除并把「今天 / 本周」从 6.00 km 换成 5.00 km。淡出期间其余行全程不透明度 1、未被移除，列表条数不变。
+  - 1×：定位点 +32ms 0.53、+61ms 0.11、+202ms 已移除并收窄；路线 +30ms 0.53、+150ms 0.00、约 +300ms 移除；跑步记录因确认框关闭占着主线程，第一帧约 +550ms、约 +700ms 移除（淡出本身 140ms，其余是弹窗关闭的等待）。
+  - 连续删两条：跑步记录第一条还没淡完就确认第二条，两行各自移除；删到空时跑步记录的空态文案出现、累计里程变 0.00，两处弹层的列表隐藏、空态文案出现，弹层仍开着（「关闭」按钮可见）。
+  - 确认框开着时离开再回来：列表已被 `onResume` 重建（旧行已脱离窗口），确认删除后整表重画，列表剩未删的两条、汇总 5.00 km、存储 2 条（审查代理提出的回归点，修后用探针复现验证）。
+  - 关闭动画：三处点删除后第一次采样（≤31ms）行已移除、列表 / 汇总已更新，被删行不透明度保持 1，没有半透明残留。
+- **模拟器连接测试（原生配置，全部 7 个仪器测试类）**：36 条 35 过（最终代码重跑），`CampusWorkspaceTest.overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与「悬浮窗」「课表」两节记录的基线失败一致。`RunHistoryActivity` / `VirtualLocationActivity` 没有既有 UI 用例。
+- **独立审查**：提 PR 前跑了一轮只读审查代理，两条意见——确认框开着时离开再回来会让淡出跑在已被重建掉的旧行上（成立，已改，见上）；两个 `fitXxxList` 可合并、`dialog.findViewById` 可换成直接传视图（未采纳：数据源不同，传视图要改三个方法的签名，收益小）。
+- **截图**：10× 下三处删除的 150 / 550ms 连拍与删空后的截图存放在仓库外的本地目录复核，不入库。
+- **未验证**：真机。
+
+## 2026-12-03 首页：分钟级刷新，停着不动时倒计时与「之后」清单自行更新（模拟器已验证）
+
+需求来源：动效计划 005。首页 `render()` 只在 `onResume` 执行，停着不动时倒计时的分钟数不变、正在上的课结束后大卡不切换、过了 0 点「今天 / 明天」不滚动。用户指示：001–005 逐条独立 PR，核验通过后直接合入。
+
+| 位置 | 内容 |
+| --- | --- |
+| `ui/MainActivity.clockTick` / `scheduleClockTick()` | RESUMED 期间对齐下一分钟（再多等 250ms，避开分钟边界的抖动）整页重算。复用文件里已有的主线程 `updateHandler`；`onResume` 只在正常展示分支（过了引导页与快捷入口的提前返回之后）启动，`onPause` 即停 |
+| `ui/MainActivity.render(keepTrim)` | 分钟刷新时先按上一轮收掉的「之后」行数与作业行数同步收一遍，再交给自适应微调；`onResume` 仍按原样从头自适应 |
+| `androidTest/ui/HomeNextUiTest` | 新增 `minuteTickOnlySchedulesWhileResumed`：手动跑一次 tick 大卡标题仍与计划层一致；暂停后不残留、回到前台重新排上 |
+| 未动 | `HomeNext` 算法与其测试、`fitHome` 的收行规则；没有秒级刷新，没有引入生命周期库；计划里可选的大卡 reveal 没做 |
+
+已知取舍：① 复用 `updateHandler` 而不是计划里新加的 `clockHandler`：同一个主线程 Handler，`onDestroy` 里本来就有 `removeCallbacksAndMessages(null)`，不必再多一份清理；`onPause` 只删 `clockTick`，不影响更新检查的投递。② 每分钟整页重算（计划约定），两个清单的行会全部重建：如果用户恰好按着某一行时赶上这一刻，这次按压会被打断。每分钟一次、概率很低，照计划不做局部刷新。③ 小屏上每分钟闪一下（审查代理提出，已修）：自适应收行是一帧收一行，整页重建后要先多出几行再逐帧收回。360×640dp 实测未修时分钟边界会先冒出 6 行「之后」加 2 行作业、约 700ms 才收完；现在分钟刷新先按上一轮收掉的数量同步收一遍，首帧就持平。代价是内容变矮（比如某行地点消失）时，多收的行要等到下一次 `onResume` 才会放回来。④ 预收只覆盖「之后」与作业两类行，也就是自适应会收的仅有两类。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 742 条（改动后重跑），`:route-core:test` 109 条、`:simulation-core:test` 55 条（输入未变，Gradle 判定 up-to-date，沿用上次结果），合计 906 条，0 失败（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；新增的是仪器用例，不在其中）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 269 warnings（与上一节持平）；`git diff --check` 通过。
+- **模拟器实测（Android 15，原生 1080×2340 @440）**：临时探针（未入库）种今天 3 门、明天 2 门课与 2 份作业，停在首页跨分钟观察。
+  - 切走再回来 5 次（底部导航「功能」「首页」各点 5 次）后观察两分钟：「之后」清单首行的对象在第 1 个分钟边界后 315ms、第 2 个后 363ms 各重建一次，倒计时从「5 分钟后上课」变 4、再变 3——每分钟恰好一次，没有叠加。
+  - 离开首页等 70 秒（跨过一个分钟边界）：首行对象保持不变，暂停期间没有刷新；回到首页立即重建。
+  - 把系统时间调到 11:23:30（第 4 节 10:40–11:25 还剩约一分半）：启动时大卡是「正在上课 · 课程甲 · 进行中 · 还剩 2 分钟」；11:25:06 读到「下一节课 · 课程乙 · 5 分钟后上课」——下课后的那次分钟刷新自动切换，不用离开再回来。
+  - 小屏对照（360×640dp 覆盖，约 2ms 采一次两个清单的行数，跨过一个分钟边界）：未修时 +260ms 起「之后」冒出 6 行、作业 2 行，自适应每帧收一行，到 +974ms 才收回到 0 / 0；修后「之后」行只在同一次同步重建里瞬时出现 2 行就被收回（不出帧），作业行全程 0。
+- **模拟器连接测试（原生配置，全部 7 个仪器测试类）**：37 条 36 过（比上一节多 1 条，是本节新增的用例），`CampusWorkspaceTest.overlayPresetRemainsTheNaturalSpeedTarget` 失败（Timed out waiting for service state: RUNNING），与「悬浮窗」「课表」两节记录的基线失败一致。前两轮被模拟器环境打断（system_server 看门狗、冷启动后前台服务启动超时），重启模拟器后整轮跑完。
+- **独立审查**：提 PR 前跑了一轮只读审查，两条意见都采纳——小屏每分钟闪一下（见取舍 ③）；仓库没有用例覆盖分钟刷新（已加 `minuteTickOnlySchedulesWhileResumed`）。生命周期对称、`updateHandler` 复用、分钟对齐与改时行为、`render()` 不动滚动位置这几项审查未发现问题。
+- **截图**：没有界面改动，未截图；探针日志存放在仓库外的本地目录复核，不入库。
+- **未验证**：真机。
 
 ## 2026-12-03 课前 ±10 分钟一键虚拟定位到教室（Issue #150，已实现待真机验证）
 

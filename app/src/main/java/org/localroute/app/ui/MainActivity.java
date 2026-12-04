@@ -15,6 +15,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -94,6 +95,7 @@ public class MainActivity extends AppCompatActivity {
     private final List<View> afterRows = new ArrayList<>();
     private final List<View> homeworkRows = new ArrayList<>();
     private int afterTrimmed;
+    private int homeworkTrimmed;
     private int homeworkTotal;
     private int fitRetries;
     private final Runnable fitPass = this::fitHome;
@@ -109,6 +111,14 @@ public class MainActivity extends AppCompatActivity {
                 return thread;
             });
     private final Handler updateHandler = new Handler(Looper.getMainLooper());
+    /** 首页停在前台时按分钟重算：倒计时、正在上的课结束后换大卡、过了 0 点换「今天 / 明天」。 */
+    @VisibleForTesting
+    final Runnable clockTick = new Runnable() {
+        @Override public void run() {
+            render(true);
+            scheduleClockTick();
+        }
+    };
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -163,7 +173,26 @@ public class MainActivity extends AppCompatActivity {
             target.open(this);
             return;
         }
+        scheduleClockTick();
         startUpdateCheckIfNeeded();
+    }
+
+    @Override protected void onPause() {
+        updateHandler.removeCallbacks(clockTick);
+        super.onPause();
+    }
+
+    /** 对齐到下一分钟再多等 250ms，避开系统分钟边界的抖动。 */
+    private void scheduleClockTick() {
+        updateHandler.removeCallbacks(clockTick);
+        long now = System.currentTimeMillis();
+        updateHandler.postDelayed(clockTick, 60_000L - (now % 60_000L) + 250L);
+    }
+
+    /** RESUMED 期间应为 true；onPause 之后应立刻为 false（回归用例用）。 */
+    @VisibleForTesting
+    boolean clockTickScheduled() {
+        return updateHandler.hasCallbacks(clockTick);
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
@@ -260,6 +289,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void render() {
+        render(false);
+    }
+
+    /**
+     * {@code keepTrim} 用于分钟刷新：先按上一轮收掉的「之后」行数与作业行数同步收一遍，再交给自适应微调。
+     * 自适应是一帧收一行，整页重建后要先多出几行再逐帧收回，停着看就是每分钟闪一下。
+     */
+    private void render(boolean keepTrim) {
         today = LocalDate.now();
 
         StudySession session = StudySessionStore.load(this);
@@ -280,8 +317,8 @@ public class MainActivity extends AppCompatActivity {
         renderHero(session, plan.todayTotal(), pendingTotal, plan.notImported());
         renderNext(plan);
         renderClassSpot(courses, schedule, semesterStart, totalWeeks, adjustments, nowMinutes);
-        renderAfter(plan);
-        renderHomework(due, session, pendingTotal);
+        renderAfter(plan, keepTrim);
+        renderHomework(due, session, pendingTotal, keepTrim);
         scheduleHomeFit();
     }
 
@@ -491,7 +528,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** 「之后」：今明两天一行一课，色点沿用课表页取色；未导入课表时整卡不出现。 */
-    private void renderAfter(@NonNull HomeNext.Plan plan) {
+    private void renderAfter(@NonNull HomeNext.Plan plan, boolean keepTrim) {
+        int previousTrim = keepTrim ? afterTrimmed : 0;
         binding.afterList.removeAllViews();
         afterRows.clear();
         afterTrimmed = 0;
@@ -509,6 +547,10 @@ public class MainActivity extends AppCompatActivity {
             bindAfterRow(row, item);
             binding.afterList.addView(row.getRoot());
             afterRows.add(row.getRoot());
+        }
+        // 分钟刷新：上一轮收掉几行就先同步收几行，首帧行数与上一分钟持平，剩下的交给自适应。
+        for (int i = 0; i < previousTrim && !afterRows.isEmpty(); i++) {
+            trimLastAfterRow();
         }
         updateAfterFooter();
     }
@@ -551,9 +593,11 @@ public class MainActivity extends AppCompatActivity {
 
     /** 待交作业只占两行；没有内容时保留空态卡，不整块消失。 */
     private void renderHomework(@NonNull List<HomeworkDue.Item> due,
-                                @Nullable StudySession session, int pendingTotal) {
+                                @Nullable StudySession session, int pendingTotal, boolean keepTrim) {
+        int previousTrim = keepTrim ? homeworkTrimmed : 0;
         binding.homeworkList.removeAllViews();
         homeworkRows.clear();
+        homeworkTrimmed = 0;
         homeworkTotal = pendingTotal;
         binding.cardHomework.setVisibility(View.VISIBLE);
         boolean empty = due.isEmpty();
@@ -593,6 +637,10 @@ public class MainActivity extends AppCompatActivity {
             bindHomeworkRow(row, due.get(i));
             binding.homeworkList.addView(row.getRoot());
             homeworkRows.add(row.getRoot());
+        }
+        // 分钟刷新：作业行同理，先按上一轮收掉的数量同步收一遍，剩下的交给自适应。
+        for (int i = 0; i < previousTrim && !homeworkRows.isEmpty(); i++) {
+            trimLastHomeworkRow();
         }
         updateHomeworkFooter();
     }
@@ -697,6 +745,7 @@ public class MainActivity extends AppCompatActivity {
         }
         View row = homeworkRows.remove(homeworkRows.size() - 1);
         binding.homeworkList.removeView(row);
+        homeworkTrimmed++;
     }
 
     private String dayLabel(int dayOffset) {
