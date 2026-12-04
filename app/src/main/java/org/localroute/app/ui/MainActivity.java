@@ -256,23 +256,25 @@ public class MainActivity extends AppCompatActivity {
         UpdateDialogs.showFound(this, release, true, () -> downloadFromPrompt(release));
     }
 
-    /** 启动弹窗里的「下载并安装」：直接交给系统下载器，进度在通知与更新页看。 */
+    /**
+     * 启动弹窗里的「下载并安装」：发起后进入检查更新页——下载进度、暂停/继续、
+     * 失败重试与安装权限都在那一页，用户不必再自己去设置里找入口。
+     *
+     * <p>发起阶段的同步失败（如存储不可用）不是下载器记录的失败，更新页没有对应的
+     * 错误态可展示：详情留在 Toast 里，页面回落为可点击「重新检查」的普通卡片，
+     * 用户点一下即可重试。真正的下载失败仍由页面已有的失败/重试界面承接。
+     */
     private void downloadFromPrompt(@NonNull UpdateChecker.Release release) {
         Toast.makeText(this, R.string.home_update_preparing, Toast.LENGTH_SHORT).show();
         UPDATE_EXECUTOR.execute(() -> {
             try {
-                if (UpdateManager.isDownloadActive(getApplicationContext())) {
-                    return;
+                if (!UpdateManager.isDownloadActive(getApplicationContext())) {
+                    UpdateManager.startDownload(getApplicationContext(), release);
                 }
-                UpdateManager.startDownload(getApplicationContext(), release);
-                updateHandler.post(() -> {
-                    if (isFinishing() || isDestroyed()) {
-                        return;
-                    }
-                    Toast.makeText(this, R.string.home_update_started,
-                            Toast.LENGTH_LONG).show();
-                });
+                updateHandler.post(this::openUpdatesPage);
             } catch (IOException | RuntimeException error) {
+                DiagnosticLog.warn("更新下载发起失败：" + (error.getMessage() == null
+                        ? error.getClass().getSimpleName() : error.getMessage()));
                 updateHandler.post(() -> {
                     if (isFinishing() || isDestroyed()) {
                         return;
@@ -283,9 +285,22 @@ public class MainActivity extends AppCompatActivity {
                     }
                     Toast.makeText(this, getString(R.string.home_update_start_failed, detail),
                             Toast.LENGTH_LONG).show();
+                    openUpdatesPage();
                 });
             }
         });
+    }
+
+    /**
+     * 发起完成后回到更新页看进度。线路探测可能要数秒，期间用户可能已经离开首页：
+     * 只有首页仍在前台时才跳，否则把进度留给系统通知与下次进入页面时再展示。
+     */
+    private void openUpdatesPage() {
+        if (isFinishing() || isDestroyed()
+                || !getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.RESUMED)) {
+            return;
+        }
+        startActivity(new Intent(this, UpdatesActivity.class));
     }
 
     private void render() {
