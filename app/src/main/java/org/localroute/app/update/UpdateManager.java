@@ -15,6 +15,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.FileProvider;
 
+import org.localroute.app.BuildConfig;
 import org.localroute.app.R;
 import org.localroute.app.diagnostics.DiagnosticLog;
 
@@ -135,13 +136,6 @@ public final class UpdateManager {
 
     /** 校验失败或用户放弃时删除安装包与记录，避免反复提示同一个坏文件。 */
     public static void discardDownload(@NonNull Context context) {
-        String path = prefs(context).getString(KEY_DOWNLOAD_PATH, null);
-        if (path != null && !path.isEmpty()) {
-            File file = new File(path);
-            if (file.isFile() && !file.delete()) {
-                DiagnosticLog.warn("更新包删除失败：" + file.getName());
-            }
-        }
         clearPending(context);
     }
 
@@ -387,8 +381,20 @@ public final class UpdateManager {
         return index < 0 ? fallback : cursor.getString(index);
     }
 
-    /** 安装器已拉起或用户放弃后清除记录，避免下次进入又提示。 */
+    /**
+     * 清掉这次更新的下载记录，连同记录的安装包文件一起删除。
+     *
+     * <p>新版本装上后旧安装包已经没有用途；只清记录不删文件会让每次更新都留下
+     * 一份几十 MB 的孤儿 APK（历史版本的实际泄漏点），所以删除必须和清记录绑定。
+     */
     public static void clearPending(@NonNull Context context) {
+        String path = prefs(context).getString(KEY_DOWNLOAD_PATH, null);
+        if (path != null && !path.isEmpty()) {
+            File file = new File(path);
+            if (file.isFile() && !file.delete()) {
+                DiagnosticLog.warn("更新包删除失败：" + file.getName());
+            }
+        }
         prefs(context).edit()
                 .remove(KEY_DOWNLOAD_ID)
                 .remove(KEY_DOWNLOAD_VERSION)
@@ -396,6 +402,64 @@ public final class UpdateManager {
                 .remove(KEY_DOWNLOAD_SHA256)
                 .remove(KEY_DOWNLOAD_APK_URL)
                 .apply();
+    }
+
+    /**
+     * 启动时扫掉下载目录里残留的安装包：以前版本装好后只清了记录、没删文件，
+     * 每个版本都会留下≈包体积的 legion-*.apk。保留仍在待安装/下载中的那一份，
+     * 其余删除；同样在这里处理「新版本已经装上、记录却还指着旧安装包」的情况，
+     * 让更新后下一次冷启动就把旧包清掉，不必等用户打开更新页。
+     * 出错只记诊断日志，不影响更新检查本身。
+     */
+    public static void cleanStaleInstallers(@NonNull Context context) {
+        try {
+            String recorded = pendingVersion(context);
+            if (!recorded.isEmpty()
+                    && !UpdateChecker.isNewer(recorded, BuildConfig.VERSION_NAME)) {
+                // 当前运行的版本已经不比记录旧：安装包装上了，记录与文件一并清掉。
+                clearPending(context);
+            }
+            if (isDownloadActive(context)) {
+                // 刚入队的下载目标就在这个目录里，扫描窗口内删到它会让下载失败；
+                // 留给下一次冷启动再清，孤儿包多活一次进程无碍。
+                return;
+            }
+            File directory = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            if (directory == null) {
+                return;
+            }
+            String keepPath = prefs(context).getString(KEY_DOWNLOAD_PATH, null);
+            for (File stale : staleInstallerFiles(directory.listFiles(), keepPath)) {
+                if (stale.isFile() && !stale.delete()) {
+                    DiagnosticLog.warn("残留更新包删除失败：" + stale.getName());
+                }
+            }
+        } catch (RuntimeException error) {
+            DiagnosticLog.warn("残留更新包清理失败：" + error);
+        }
+    }
+
+    /** 从目录列表里挑出可清理的安装包：只认 legion-*.apk，排除记录的待安装文件。 */
+    @NonNull
+    static List<File> staleInstallerFiles(@Nullable File[] files, @Nullable String keepPath) {
+        List<File> stale = new ArrayList<>();
+        if (files == null) {
+            return stale;
+        }
+        for (File file : files) {
+            if (file == null) {
+                continue;
+            }
+            String name = file.getName();
+            if (!name.startsWith("legion-") || !name.endsWith(".apk")) {
+                continue;
+            }
+            if (keepPath != null && keepPath.equals(file.getAbsolutePath())) {
+                continue;
+            }
+            stale.add(file);
+        }
+        return stale;
     }
 
     /** 用户取消：同时清掉系统下载任务、目标文件与记录，系统通知也会消失。 */
