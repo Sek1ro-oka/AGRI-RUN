@@ -219,6 +219,8 @@ public class MainActivity extends AppCompatActivity {
         }
         updateCheckStarted = true;
         UPDATE_EXECUTOR.execute(() -> {
+            // 旧版本装好后会留下几十 MB 的安装包，冷启动时顺手清掉。
+            UpdateManager.cleanStaleInstallers(getApplicationContext());
             try {
                 UpdateChecker.Release release = UpdateChecker.fetchLatest();
                 updateHandler.post(() -> onUpdateChecked(release));

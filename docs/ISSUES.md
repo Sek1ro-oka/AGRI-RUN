@@ -1053,3 +1053,24 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 757 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 921 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）；`git diff --check` 通过。
 - **模拟器实测**：把 debug 包 versionName 临时降为 0.13.9（版本代码仍为 51，截图后还原）触发启动更新弹窗（0.13.9 → 线上 0.14.5）：点「下载并安装」后自动进入「检查更新」页并显示「正在下载 0.14.5…」与进度条；「取消下载」后页面回落「当前版本 0.13.9」。截图不入库。
 - **未验证**：真机。
+
+## 2026-12-04 更新安装包清理：装上新版后不再留下孤儿 APK
+
+需求来源：用户反馈真机上 UNLOOP 体积达 400MB，怀疑每次更新都残留安装包。排查确认：新版本启动后 `UpdatesActivity.updateUpdateCard` 发现「已装上该版本」只调 `UpdateManager.clearPending` 清偏好记录、**不删文件**；旧路径记录被清掉后，`startDownload` 的「删上一份」逻辑也找不到这些文件。于是每个版本在 `Android/data/<pkg>/files/Download/` 留下一份 ≈76MB 的 `legion-<version>.apk`（76MB × 5 ≈ 用户看到的 400MB）。
+
+| 位置 | 内容 |
+| --- | --- |
+| `update/UpdateManager.clearPending` | 清记录时先删除记录的安装包文件（删不掉记诊断日志），再清五项偏好——把「删文件」与「清记录」绑定，堵住泄漏点 |
+| `update/UpdateManager.cleanStaleInstallers`（新） | 冷启动两步清理：①若记录版本不比当前版本新（新版本已装上），先 `clearPending` 连文件带记录清掉——更新后下一次冷启动即生效，不必等用户打开更新页；②扫下载目录删除 `legion-*.apk` 中除「当前待安装/下载」外的所有文件；有下载正在进行时跳过本轮扫描（避免删到刚入队的目标文件），留待下次冷启动。异常只记诊断日志，不影响更新检查 |
+| `update/UpdateManager.staleInstallerFiles`（新，包内可见） | 纯函数挑清理名单：只认 `legion-*.apk`，排除记录的待安装文件；供 JVM 测试 |
+| `ui/MainActivity.startUpdateCheckIfNeeded` | 启动更新检查的后台线程里先清一遍残留，再拉取最新版本 |
+| `update/UpdateManager.discardDownload` | 改为直接调 `clearPending`（删除文件已并入），行为不变 |
+| 测试 | 新增 `UpdateManagerCleanupTest` 4 例：全选 `legion-*.apk`／保留待安装那份／忽略无关文件／空列表与空条目 |
+
+已知取舍：① 只清理 `legion-*.apk` 命名，导出、备份等其他文件不碰；② 保留记录的待安装包，避免清掉用户正要去安装的那份；③ 历史残留只在冷启动清一次，不额外挂定时任务；④ 其他体积来源（地图瓦片缓存、WebView、诊断日志）不在本次范围，如需另查。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；app 较上一节 757 新增 4 条 `UpdateManagerCleanupTest`）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）；`git diff --check` 通过。
+- **模拟器实测**：①预置三份 5MB 假安装包（legion-0.13.9 / legion-0.14.3 / legion-0.14.5）且 download_path 指向 0.14.5，冷启动后只剩 0.14.5（待安装保留）；②把 download_version=0.14.4 与 download_path 指向 0.14.5 模拟「已装上新版、记录还指着旧包」，冷启动 MainActivity 后文件与记录一并清掉（目录空、prefs 空），无需打开更新页；③记录版本比当前版本新（仍在待安装/下载）时文件与记录保留。
+- **未验证**：真机。
