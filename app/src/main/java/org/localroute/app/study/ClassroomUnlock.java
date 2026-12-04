@@ -15,7 +15,8 @@ import org.localroute.core.GeoPoint;
  * 就不必再输一次码；激活 UI 仍在应用设置页，本类不加第二个入口。
  *
  * <p>这只是本地开关，不是加密：坐标常量本来就编进 APK，激活码的作用是「默认不主动暴露」，
- * 与预设路线的处理一致。未激活时 {@link #locate} 返回 {@code null}，界面按「暂未收录」提示。
+ * 与预设路线的处理一致。未激活时 {@link #locate} 返回 {@code null}，调用方
+ * （首页大卡、课前提醒通知）据此不出现任何入口。
  */
 public final class ClassroomUnlock {
 

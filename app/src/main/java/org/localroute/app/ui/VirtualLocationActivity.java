@@ -407,7 +407,8 @@ public final class VirtualLocationActivity extends AppCompatActivity {
         startHold();
     }
 
-    private void confirmPendingTarget() {        if (pendingTarget == null) {
+    private void confirmPendingTarget() {
+        if (pendingTarget == null) {
             return;
         }
         if (applyPointNow(pendingTarget)) {

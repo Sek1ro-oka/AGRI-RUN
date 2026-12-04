@@ -315,56 +315,51 @@ public class MainActivity extends AppCompatActivity {
         int pendingTotal = HomeworkDue.pendingTotal(tasks, today);
 
         renderHero(session, plan.todayTotal(), pendingTotal, plan.notImported());
-        renderNext(plan);
-        renderClassSpot(courses, schedule, semesterStart, totalWeeks, adjustments, nowMinutes);
+        renderNext(plan, schedule, nowMinutes);
         renderAfter(plan, keepTrim);
         renderHomework(due, session, pendingTotal, keepTrim);
         scheduleHomeFit();
     }
 
     /**
-     * 「马上要上的课」横幅：课前 10 分钟内或正在上课时，一行给出楼栋与一键定位入口。
-     *
-     * <p>未用激活码解锁时整条隐藏——教室坐标属于校内数据，和 A操/B操/衣锦 预设路线同一个开关。
-     * 楼栋认得出但坐标还没实测（学1–学9、学12–学19，见 #153）时仍然显示横幅，
-     * 但只提示「该楼坐标待补」，不假装能定位。
-     *
-     * <p>课名、时间、地点由上面的「下一节」大卡负责，这里只补大卡没有的动作，避免同一信息说两遍。
+     * 「定位到教室」：只认大卡里这节课（{@code plan.hero()}），课前 10 分钟内或正在上课时
+     * 在倒计时药丸右侧给出入口；未解锁、非当天、教室名为空都不出现；
+     * 楼栋坐标待补时只给灰色提示，不做假入口。
      */
-    private void renderClassSpot(@NonNull List<TimetableCourse> courses,
-                                 @NonNull StudySchedule schedule,
-                                 @Nullable LocalDate semesterStart,
-                                 int totalWeeks,
-                                 @NonNull List<DayAdjustment> adjustments,
-                                 int nowMinutes) {
-        ClassroomSpot.Spot spot = ClassroomUnlock.isUnlocked(this)
-                ? ClassroomSpot.current(courses, schedule, semesterStart, totalWeeks, adjustments,
-                today, nowMinutes, ClassroomSpot.WINDOW_MINUTES)
-                : null;
-        if (spot == null) {
-            binding.cardClassSpot.setVisibility(View.GONE);
-            binding.cardClassSpot.setOnClickListener(null);
+    private void renderSpotAction(@NonNull HomeNext.Plan plan, @NonNull StudySchedule schedule,
+                                  int nowMinutes) {
+        TimetableWidgetPlan.Slot hero = plan.notImported() ? null : plan.hero();
+        if (hero == null || !hero.day().equals(today) || !ClassroomUnlock.isUnlocked(this)
+                || hero.course().location().isEmpty()) {
+            hideSpotAction();
             return;
         }
-        String place = spot.building().isEmpty()
-                ? spot.course().location() : spot.building();
-        String shortLabel = getString(R.string.study_spot_short, place, spot.course().startPeriod());
-        StringBuilder text = new StringBuilder(spot.inProgress()
-                ? getString(R.string.home_spot_live, shortLabel)
-                : getString(R.string.home_spot_upcoming,
-                spot.minutesUntilStart(nowMinutes), shortLabel));
-        if (!spot.hasPoint()) {
-            text.append(" · ").append(getString(R.string.home_spot_missing_point));
+        ClassroomSpot.Spot spot = ClassroomSpot.of(hero.course(), schedule, nowMinutes);
+        if (!spot.withinLeadWindow(nowMinutes)) {
+            hideSpotAction();
+            return;
         }
-        String pageLabel = getString(R.string.study_spot_label, place,
+        String pageLabel = getString(R.string.study_spot_label,
+                spot.building().isEmpty() ? spot.course().location() : spot.building(),
                 spot.course().startPeriod(), spot.course().name());
-        binding.textClassSpot.setText(text.toString());
-        binding.buttonClassSpot.setVisibility(spot.hasPoint() ? View.VISIBLE : View.GONE);
-        binding.cardClassSpot.setClickable(spot.hasPoint());
-        binding.cardClassSpot.setVisibility(View.VISIBLE);
-        binding.cardClassSpot.setOnClickListener(spot.hasPoint()
-                ? view -> openClassSpot(spot, pageLabel)
-                : null);
+        if (spot.hasPoint()) {
+            binding.buttonClassSpot.setText(R.string.home_spot_action);
+            binding.buttonClassSpot.setTextColor(ContextCompat.getColor(this, R.color.fm_link));
+            binding.buttonClassSpot.setClickable(true);
+            binding.buttonClassSpot.setOnClickListener(v -> openClassSpot(spot, pageLabel));
+        } else {
+            binding.buttonClassSpot.setText(R.string.home_spot_missing_short);
+            binding.buttonClassSpot.setTextColor(
+                    ContextCompat.getColor(this, R.color.fm_text_secondary));
+            binding.buttonClassSpot.setClickable(false);
+            binding.buttonClassSpot.setOnClickListener(null);
+        }
+        binding.buttonClassSpot.setVisibility(View.VISIBLE);
+    }
+
+    private void hideSpotAction() {
+        binding.buttonClassSpot.setVisibility(View.GONE);
+        binding.buttonClassSpot.setOnClickListener(null);
     }
 
     /** 带着教室坐标打开虚拟定位页，并直接开始单点保持——一次点击就到教室。 */
@@ -433,11 +428,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** 下一节课大卡：正在上课时展示当前课与剩余分钟，否则展示下一节与倒计时。 */
-    private void renderNext(@NonNull HomeNext.Plan plan) {
+    private void renderNext(@NonNull HomeNext.Plan plan, @NonNull StudySchedule schedule,
+                            int nowMinutes) {
         TimetableWidgetPlan.Slot hero = plan.notImported() ? null : plan.hero();
         binding.nextContent.setVisibility(hero != null ? View.VISIBLE : View.GONE);
         binding.nextEmpty.setVisibility(hero != null ? View.GONE : View.VISIBLE);
         if (hero == null) {
+            hideSpotAction();
             binding.textNextLabel.setText(R.string.home_next_label_next);
             binding.textNextDay.setText("");
             binding.buttonHomeImport.setVisibility(View.GONE);
@@ -469,6 +466,7 @@ public class MainActivity extends AppCompatActivity {
                 ? getString(R.string.home_next_live_pill, countdownText(plan.heroMinutes()))
                 : getString(R.string.home_next_pill, countdownText(plan.heroMinutes())));
         binding.cardHomeNext.setOnClickListener(v -> HomeTarget.TIMETABLE.open(this));
+        renderSpotAction(plan, schedule, nowMinutes);
     }
 
     @NonNull
