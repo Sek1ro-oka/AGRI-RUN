@@ -1104,3 +1104,25 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 
 - **自动化（本机，基于 main `ec9fbfb`）**：`:app:testDebugUnitTest` 767 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 931 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；`HomeworkReminderPlannerTest` 19 例全过）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）。
 - **未验证**：真机与模拟器的通知时序（需要真的等到提醒点，或改系统时间观察 6／3／1 小时三次通知与「交完后不再提醒」）。
+
+## 2026-12-09 作业页「只看未完成」筛选（Issue #164 另一部分）
+
+需求来源：用户要求（2026-12-09）「作业界面可选择关闭（不显示）已完成已提交作业」。与上一节同为 issue #164，这一节做的是列表筛选，不做提醒。
+
+改造前：作业页把 `HomeworkFilter.recent` 的结果全量铺出来，已提交/已完成和待完成混在一起，作业多的账号要滚很久才能找到该交的；没有任何状态筛选入口，也没有「还隐藏了几条」的可见提示。
+
+| 位置 | 内容 |
+| --- | --- |
+| `study/HomeworkViewState`（新） | 开关存 `custom_homework` prefs 的 `homework_hide_finished`（默认关）；`isFinished` 只把 `SUBMITTED`／`DONE` 算完成（`EXPIRED` 不算，逾期的仍要看得见）；`visible`／`hiddenCount` 保持原顺序 |
+| `ui/StudyActivity` | `renderHomeworkList` 按开关过滤后再建行；新增筛选按钮监听、`updateHomeworkFilterUi`（按钮文案与「已隐藏 N 条」）、`hasVisibleHomework`、`showHomeworkContentView`、`showFilteredEmpty`；6 处 `showList()` 调用点改走 `showHomeworkContentView()`，让「全部被隐藏」时落到专门的空态而不是「暂无作业」 |
+| `res/layout/activity_study.xml` | 刷新行下方新增一行：左侧 `textHomeworkHidden`（默认隐藏）+ 右侧 `buttonHomeworkFilter` |
+| `strings.xml` | 新增 `study_homework_filter_only_open`、`study_homework_filter_show_all`、`study_homework_hidden_count`、`study_homework_filter_empty_title`、`study_homework_filter_empty_hint` |
+| 测试 | `HomeworkViewStateTest` 7 例：状态判定（`EXPIRED`／`OTHER` 不算完成）、关时不动列表与顺序、开时只留待完成与已逾期、`hiddenCount` 只在开启时统计、返回副本与源列表独立、空列表安全 |
+
+已知取舍：① 默认**显示全部**，沿用改造前的观感，需要收起的用户自己按一次（开关会记住）；② 过滤只作用于学习通作业列表，自建作业不过滤——它们没有「已提交」状态，只能手动删除；③ 已逾期（`EXPIRED`）不算「已完成」，仍然显示，否则逾期未交的作业会从列表里消失；④ 首页待交作业数与临期提醒都不看这个开关，视图筛选不改变「还欠多少」的口径；⑤ 学习通缓存仍是唯一数据源，交完作业要等缓存刷新，列表状态才会变成「待批阅」。
+
+验证（分口径）：
+
+- **自动化（本机，基于 main `ec9fbfb`）**：`:app:testDebugUnitTest` 774 条（`HomeworkViewStateTest` 7 例全过）、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 938 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）。
+- **真机（OPPO PJF110，Android 15，`org.localroute.app.debug`，2026-12-09，用 adb 注入固定作业缓存）**：① 6 条混合列表默认全显示；点「只看未完成」后剩 4 条、左侧显示「已隐藏 2 条已完成 / 已提交」、顺序不变；② force-stop 重启后开关仍保持选中；③ 把 3 条作业全改成已提交/已完成，进页面直接是空态「没有未完成的作业」+「已隐藏 3 条…」+「显示全部」按钮，点它恢复 3 条；④ 首页「待交作业 3」不随开关变化。
+- **未验证**：学习通真实账号在线拉取后切换筛选（本次用注入的固定缓存验证）；自建作业与筛选共存时的排版。
