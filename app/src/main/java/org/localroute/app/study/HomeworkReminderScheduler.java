@@ -11,6 +11,7 @@ import androidx.annotation.Nullable;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.List;
 
 /**
  * 作业截止提醒的闹钟调度：与课前提醒一样任何时刻只保留「下一个」提醒闹钟，
@@ -53,11 +54,14 @@ public final class HomeworkReminderScheduler {
             return;
         }
         LocalDateTime now = LocalDateTime.now();
-        int leadMinutes = StudyTimetableStore.loadHomeworkReminderLeadMinutes(app);
+        // 已提交/已完成的作业不在 pending 里，它们的提醒点随之作废；
+        // 已经响过的提醒点也不再排，保证 6/3/1 小时各只响一次。
+        List<HomeworkReminderPlanner.Reminder> candidates = HomeworkReminderPlanner.unfired(
+                HomeworkReminderPlanner.upcoming(HomeworkReminders.pending(app), now,
+                        HomeworkReminderPlanner.DEFAULT_HORIZON_DAYS),
+                HomeworkReminderLog.fired(app));
         HomeworkReminderPlanner.Reminder next = null;
-        for (HomeworkReminderPlanner.Reminder reminder : HomeworkReminderPlanner.upcoming(
-                CustomHomeworkStore.load(app), now, leadMinutes,
-                HomeworkReminderPlanner.DEFAULT_HORIZON_DAYS)) {
+        for (HomeworkReminderPlanner.Reminder reminder : candidates) {
             if (skipRemindersBefore == null
                     || !reminder.remindAt.isBefore(skipRemindersBefore)) {
                 next = reminder;
