@@ -36,8 +36,10 @@ import org.localroute.app.study.CustomHomeworkStore;
 import org.localroute.app.study.DayAdjustment;
 import org.localroute.app.study.HomeworkFilter;
 import org.localroute.app.study.HomeworkItem;
+import org.localroute.app.study.HomeworkReminderLog;
 import org.localroute.app.study.HomeworkReminderPlanner;
 import org.localroute.app.study.HomeworkReminderScheduler;
+import org.localroute.app.study.HomeworkViewState;
 import org.localroute.app.study.SemesterCalendar;
 import org.localroute.app.study.StudyHomeworkCache;
 import org.localroute.app.study.StudySchedule;
@@ -86,6 +88,10 @@ public class StudyActivity extends AppCompatActivity {
     private StudyHomeworkCache cache;
     private boolean fetching;
     private boolean loginLaunched;
+    /** 作业列表的「只看未完成」开关，落库在 {@link HomeworkViewState}。 */
+    private boolean hideFinishedHomework;
+    /** 本次渲染被折叠掉的已完成/已提交条数，供「已隐藏 N 条」提示。 */
+    private int hiddenFinishedCount;
     private int totalWeeks = StudyTimetableStore.DEFAULT_TOTAL_WEEKS;
     private int currentWeek = 1;
     private int lastTeachingWeek;
@@ -210,6 +216,9 @@ public class StudyActivity extends AppCompatActivity {
         });
         binding.buttonAddHomework.setOnClickListener(view ->
                 StudyDialogs.showHomeworkEditor(this, null, this::onCustomHomeworkSaved));
+        hideFinishedHomework = HomeworkViewState.hideFinished(this);
+        binding.buttonHomeworkFilter.setOnClickListener(view -> toggleHomeworkFilter());
+        updateHomeworkFilterUi();
         binding.buttonImportTimetable.setOnClickListener(view ->
                 jwLauncher.launch(new Intent(this, JwImportActivity.class)));
         binding.buttonAddCourse.setOnClickListener(view ->
@@ -316,7 +325,7 @@ public class StudyActivity extends AppCompatActivity {
         applyHomework(cache.items);
         updateSummary(cache);
         if (hasHomeworkContent()) {
-            showList();
+            showHomeworkContentView();
         } else if (!cache.items.isEmpty()) {
             showRecentEmpty();
         }
@@ -327,6 +336,8 @@ public class StudyActivity extends AppCompatActivity {
         homework.clear();
         homework.addAll(HomeworkFilter.recent(items, System.currentTimeMillis()));
         renderHomeworkList();
+        // 缓存里的「已提交/已批阅」刚变过时，剩下的截止提醒要一起重排。
+        HomeworkReminderScheduler.update(this);
     }
 
     // ------------------------------------------------------------------ 自建作业
@@ -345,7 +356,7 @@ public class StudyActivity extends AppCompatActivity {
 
     private void showListOrRecentEmpty() {
         if (hasHomeworkContent()) {
-            showList();
+            showHomeworkContentView();
         } else {
             showRecentEmpty();
         }
@@ -357,13 +368,15 @@ public class StudyActivity extends AppCompatActivity {
         HomeworkReminderScheduler.update(this);
         loadCustomHomework();
         if (hasHomeworkContent()) {
-            showList();
+            showHomeworkContentView();
         }
         Toast.makeText(this, R.string.study_homework_saved, Toast.LENGTH_SHORT).show();
     }
 
     private void onCustomHomeworkDeleted(CustomHomework item) {
         CustomHomeworkStore.remove(this, item.id());
+        // 作业没了，它已经响过的提醒点也不必再记。
+        HomeworkReminderLog.forgetTask(this, "custom:" + item.id());
         HomeworkReminderScheduler.update(this);
         loadCustomHomework();
         if (hasHomeworkContent()) {
@@ -449,7 +462,7 @@ public class StudyActivity extends AppCompatActivity {
         applyHomework(snapshot.items);
         updateSummary(snapshot);
         if (hasHomeworkContent()) {
-            showList();
+            showHomeworkContentView();
         } else if (snapshot.items.isEmpty()) {
             showEmptyState(R.string.study_homework_empty_title,
                     getString(R.string.study_homework_empty_hint),
@@ -521,7 +534,7 @@ public class StudyActivity extends AppCompatActivity {
             binding.textHomeworkSummary.setText(R.string.study_account_expired);
             return;
         }
-        showList();
+        showHomeworkContentView();
         if (cache != null) {
             updateSummary(cache);
         }
@@ -559,7 +572,7 @@ public class StudyActivity extends AppCompatActivity {
     private void showHomeworkIssue(int titleRes, CharSequence hint, int actionLabelRes,
                                    @Nullable Runnable action) {
         if (hasHomeworkContent()) {
-            showList();
+            showHomeworkContentView();
             return;
         }
         showEmptyState(titleRes, hint, actionLabelRes, action);
@@ -571,7 +584,10 @@ public class StudyActivity extends AppCompatActivity {
         int scrollY = binding.homeworkScroll.getScrollY();
         binding.homeworkList.removeAllViews();
         LayoutInflater inflater = getLayoutInflater();
-        for (HomeworkItem item : homework) {
+        List<HomeworkItem> visible = HomeworkViewState.visible(homework, hideFinishedHomework);
+        hiddenFinishedCount = HomeworkViewState.hiddenCount(homework, hideFinishedHomework);
+        updateHomeworkFilterUi();
+        for (HomeworkItem item : visible) {
             ItemStudyHomeworkBinding itemBinding = ItemStudyHomeworkBinding.inflate(
                     inflater, binding.homeworkList, false);
             bindHomework(itemBinding, item);
@@ -601,6 +617,64 @@ public class StudyActivity extends AppCompatActivity {
                 }
             });
         }
+    }
+
+    private void toggleHomeworkFilter() {
+        hideFinishedHomework = !hideFinishedHomework;
+        HomeworkViewState.setHideFinished(this, hideFinishedHomework);
+        renderHomeworkList();
+        if (hasHomeworkContent()) {
+            showHomeworkContentView();
+        }
+    }
+
+    /** 同步「只看未完成」按钮文案与「已隐藏 N 条」提示。 */
+    private void updateHomeworkFilterUi() {
+        binding.buttonHomeworkFilter.setText(hideFinishedHomework
+                ? R.string.study_homework_filter_show_all
+                : R.string.study_homework_filter_only_open);
+        if (hiddenFinishedCount > 0) {
+            binding.textHomeworkHidden.setVisibility(View.VISIBLE);
+            binding.textHomeworkHidden.setText(
+                    getString(R.string.study_homework_hidden_count, hiddenFinishedCount));
+        } else {
+            binding.textHomeworkHidden.setVisibility(View.GONE);
+        }
+    }
+
+    /** 当前开关下是否有要显示的条目（自建作业不参与筛选，有就一定显示）。 */
+    private boolean hasVisibleHomework() {
+        return !customHomework.isEmpty()
+                || !HomeworkViewState.visible(homework, hideFinishedHomework).isEmpty();
+    }
+
+    /**
+     * 有内容时的统一视图：能显示列表就显示列表；全部被折叠就给筛选空态；
+     * 连作业本身都没有则给「近一周暂无」，具体读取状态文案由调用方补。
+     */
+    private void showHomeworkContentView() {
+        if (hasVisibleHomework()) {
+            showList();
+            return;
+        }
+        if (hiddenFinishedCount > 0) {
+            showFilteredEmpty();
+            return;
+        }
+        showRecentEmpty();
+    }
+
+    /** 作业都被「只看未完成」折叠掉时的空态，按钮一键展开全部。 */
+    private void showFilteredEmpty() {
+        showEmptyState(R.string.study_homework_filter_empty_title,
+                getString(R.string.study_homework_filter_empty_hint, hiddenFinishedCount),
+                R.string.study_homework_filter_show_all,
+                () -> {
+                    hideFinishedHomework = false;
+                    HomeworkViewState.setHideFinished(this, false);
+                    renderHomeworkList();
+                    showHomeworkContentView();
+                });
     }
 
     private void bindHomework(ItemStudyHomeworkBinding itemBinding, HomeworkItem item) {
@@ -671,9 +745,7 @@ public class StudyActivity extends AppCompatActivity {
         boolean remind = CustomHomeworkStore.loadReminderEnabled(this);
         itemBinding.textHomeworkTag.setVisibility(remind ? View.VISIBLE : View.GONE);
         if (remind) {
-            itemBinding.textHomeworkTag.setText(getString(R.string.study_homework_tag_lead,
-                    HomeworkReminderPlanner.leadLabel(
-                            StudyTimetableStore.loadHomeworkReminderLeadMinutes(this))));
+            itemBinding.textHomeworkTag.setText(R.string.study_homework_tag_leads);
         }
     }
 

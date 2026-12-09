@@ -14,8 +14,8 @@ import java.util.UUID;
 /**
  * 用户自建的一条作业：只有名称和截止时间，不来自学习通。
  *
- * <p>提前提醒的分钟数是全局设置（和课前提醒一样），不存在每条作业一份上，
- * 这样改一次设置就能影响全部作业。
+ * <p>提醒点由 {@link HomeworkReminderPlanner} 统一推算（截止前 6 小时、3 小时、
+ * 1 小时各一次），自建作业自己没有“已提交”概念，所以交不上也不需要关闭。
  *
  * <p>纯 Java + org.json，可在 JVM 单元测试里直接验证编码与提醒时刻推算。
  */
@@ -48,14 +48,6 @@ public final class CustomHomework {
 
     public long deadlineEpochMillis() {
         return deadlineEpochMillis;
-    }
-
-    /** 提醒时刻：截止时间减去全局提前量；没有截止时间时没有提醒点。 */
-    public long remindEpochMillis(int leadMinutes) {
-        if (deadlineEpochMillis <= 0) {
-            return 0L;
-        }
-        return deadlineEpochMillis - HomeworkReminderPlanner.clampLead(leadMinutes) * 60_000L;
     }
 
     @NonNull

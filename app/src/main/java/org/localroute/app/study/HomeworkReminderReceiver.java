@@ -14,7 +14,6 @@ import androidx.core.app.NotificationManagerCompat;
 import org.localroute.app.R;
 import org.localroute.app.ui.StudyActivity;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -57,28 +56,27 @@ public class HomeworkReminderReceiver extends BroadcastReceiver {
                 HomeworkReminderScheduler.FIRE_WINDOW_BEFORE_SECONDS);
         LocalDateTime windowRight = trigger.plusMinutes(
                 HomeworkReminderScheduler.FIRE_WINDOW_AFTER_MINUTES);
-        List<HomeworkReminderPlanner.Reminder> due = HomeworkReminderPlanner.dueBetween(
-                CustomHomeworkStore.load(app), windowLeft, windowRight,
-                StudyTimetableStore.loadHomeworkReminderLeadMinutes(app));
+        List<HomeworkReminderPlanner.Reminder> due = HomeworkReminderPlanner.unfired(
+                HomeworkReminderPlanner.dueBetween(HomeworkReminders.pending(app),
+                        windowLeft, windowRight),
+                HomeworkReminderLog.fired(app));
         ensureChannel(app);
         NotificationManagerCompat manager = NotificationManagerCompat.from(app);
+        long firedAt = System.currentTimeMillis();
         for (HomeworkReminderPlanner.Reminder reminder : due) {
             notify(manager, app, reminder);
+            // 记下这个提醒点已响过：同一提醒点不会因为闹钟抖动或应用重开再发一次。
+            HomeworkReminderLog.markFired(app, reminder.id(), firedAt);
         }
         HomeworkReminderScheduler.update(app, windowRight);
     }
 
     private void notify(@NonNull NotificationManagerCompat manager, @NonNull Context context,
                         @NonNull HomeworkReminderPlanner.Reminder reminder) {
-        int minutesToDeadline = (int) Math.max(0, Duration
-                .between(reminder.remindAt,
-                        HomeworkReminderPlanner.ofEpochMillis(
-                                reminder.homework.deadlineEpochMillis()))
-                .toMinutes());
         String title = context.getString(R.string.study_homework_reminder_notification_title,
-                minutesToDeadline, reminder.homework.title());
+                reminder.leadLabel(), reminder.task.title());
         String body = context.getString(R.string.study_homework_reminder_notification_body,
-                reminder.homework.title(), reminder.homework.formatDeadline());
+                reminder.task.label(), reminder.task.deadlineLabel());
         Intent open = new Intent(context, StudyActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent contentIntent = PendingIntent.getActivity(context,
@@ -102,8 +100,9 @@ public class HomeworkReminderReceiver extends BroadcastReceiver {
     }
 
     private int notificationId(@NonNull HomeworkReminderPlanner.Reminder reminder) {
+        // 同一条作业的 6/3/1 小时提醒共用一个通知 id：后一次替换前一次，通知栏不堆三条。
         return NOTIFICATION_ID_BASE
-                + Math.abs(reminder.homework.id().hashCode() % 1000);
+                + Math.abs(reminder.task.key().hashCode() % 1000);
     }
 
     private void ensureChannel(@NonNull Context context) {

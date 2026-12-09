@@ -607,14 +607,21 @@ public final class StudyDialogs {
         updateRemindPreview(activity, binding, deadlineMillis);
     }
 
-    /** 提醒时刻按全局提前量算：这里只展示，改提前量去作息设置页。 */
+    /** 提醒时刻按固定三个点算（截止前 6/3/1 小时），这里只展示最近的一次。 */
     private static void updateRemindPreview(@NonNull Activity activity,
                                             @NonNull DialogStudyHomeworkBinding binding,
                                             long deadlineMillis) {
-        int leadMinutes = StudyTimetableStore.loadHomeworkReminderLeadMinutes(activity);
-        long remindAt = deadlineMillis - leadMinutes * 60_000L;
-        if (remindAt <= System.currentTimeMillis()) {
-            // 提醒点已经过去：作业仍会保存，只是不再发通知，先说清楚免得用户以为会提醒。
+        long[] reminds = HomeworkReminderPlanner.remindEpochs(deadlineMillis);
+        long now = System.currentTimeMillis();
+        long nextRemind = 0L;
+        for (long remind : reminds) {
+            if (remind > now) {
+                nextRemind = remind;
+                break;
+            }
+        }
+        if (nextRemind <= 0L) {
+            // 三个提醒点都过去了：作业仍会保存，只是不再发通知，先说清楚免得用户以为会提醒。
             binding.textHomeworkRemindPreview.setText(
                     R.string.study_homework_remind_preview_past);
             binding.textHomeworkRemindPreview.setTextColor(
@@ -623,8 +630,7 @@ public final class StudyDialogs {
         }
         binding.textHomeworkRemindPreview.setText(activity.getString(
                 R.string.study_homework_remind_preview,
-                HomeworkReminderPlanner.leadLabel(leadMinutes),
-                CustomHomework.formatShortDateTime(remindAt)));
+                CustomHomework.formatShortDateTime(nextRemind)));
         binding.textHomeworkRemindPreview.setTextColor(
                 ContextCompat.getColor(activity, R.color.campus_muted));
     }

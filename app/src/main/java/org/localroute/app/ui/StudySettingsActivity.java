@@ -39,6 +39,7 @@ import org.localroute.app.study.DayAdjustment;
 import org.localroute.app.study.DayAdjustmentLabel;
 import org.localroute.app.study.HomeworkReminderPlanner;
 import org.localroute.app.study.HomeworkReminderScheduler;
+import org.localroute.app.study.HomeworkReminders;
 import org.localroute.app.study.IcsTimetableWriter;
 import org.localroute.app.study.IcsTransfer;
 import org.localroute.app.study.SemesterArchive;
@@ -178,7 +179,6 @@ public class StudySettingsActivity extends AppCompatActivity {
         });
         binding.rowReminderLead.setOnClickListener(view -> pickReminderLead());
 
-        binding.rowHomeworkReminderLead.setOnClickListener(view -> pickHomeworkReminderLead());
         binding.switchHomeworkReminder.setOnClickListener(view -> {
             boolean enabled = binding.switchHomeworkReminder.isChecked();
             CustomHomeworkStore.saveReminderEnabled(this, enabled);
@@ -1247,33 +1247,32 @@ public class StudySettingsActivity extends AppCompatActivity {
     private void renderHomeworkReminder() {
         boolean enabled = CustomHomeworkStore.loadReminderEnabled(this);
         binding.switchHomeworkReminder.setChecked(enabled);
-        int leadMinutes = StudyTimetableStore.loadHomeworkReminderLeadMinutes(this);
+        // 提醒点是固定的三个（截止前 6 / 3 / 1 小时），不再让用户逐条填提前量。
         binding.textHomeworkReminderLeadValue.setText(getString(
-                R.string.study_homework_reminder_lead_value,
-                HomeworkReminderPlanner.leadLabel(leadMinutes)));
-        // 自建作业或开关可能刚改过，每次回到本页按存储重排一次闹钟（幂等）。
+                R.string.study_homework_reminder_lead_value));
+        // 自建作业、学习通作业或开关可能刚改过，每次回到本页按存储重排一次闹钟（幂等）。
         HomeworkReminderScheduler.update(this);
         if (!enabled) {
             binding.textHomeworkReminderHint.setVisibility(View.GONE);
             return;
         }
-        List<CustomHomework> items = CustomHomeworkStore.load(this);
-        if (items.isEmpty()) {
+        List<HomeworkReminderPlanner.Task> tasks = HomeworkReminders.pending(this);
+        if (tasks.isEmpty()) {
             showHomeworkReminderHint(getString(
                     R.string.study_homework_reminder_no_items), true);
             return;
         }
-        HomeworkReminderPlanner.Reminder next = HomeworkReminderPlanner.next(items,
-                LocalDateTime.now(), leadMinutes, HomeworkReminderPlanner.DEFAULT_HORIZON_DAYS);
+        HomeworkReminderPlanner.Reminder next = HomeworkReminderPlanner.next(tasks,
+                LocalDateTime.now(), HomeworkReminderPlanner.DEFAULT_HORIZON_DAYS);
         if (next == null) {
             showHomeworkReminderHint(getString(
                     R.string.study_homework_reminder_no_upcoming), true);
             return;
         }
         showHomeworkReminderHint(getString(R.string.study_homework_reminder_next_hint,
-                CustomHomework.formatShortDateTime(next.homework.remindEpochMillis(leadMinutes)),
-                next.homework.title(),
-                getString(R.string.study_reminder_lead_value, leadMinutes)),
+                CustomHomework.formatShortDateTime(next.epochMillis),
+                next.task.label(),
+                getString(R.string.study_homework_reminder_lead_before, next.leadLabel())),
                 false);
     }
 
@@ -1293,21 +1292,6 @@ public class StudySettingsActivity extends AppCompatActivity {
                     StudyTimetableStore.saveClassReminderLeadMinutes(this, minutes);
                     ClassReminderScheduler.update(this);
                     renderReminder();
-                    notifyChanged();
-                });
-    }
-
-    /** 作业截止提前量：与课前提醒同一套做法，改一次即影响全部自建作业。 */
-    private void pickHomeworkReminderLead() {
-        promptLead(R.string.study_homework_reminder_lead_dialog_title,
-                R.string.study_homework_reminder_lead_invalid,
-                StudyTimetableStore.loadHomeworkReminderLeadMinutes(this),
-                HomeworkReminderPlanner.MIN_LEAD_MINUTES,
-                HomeworkReminderPlanner.MAX_LEAD_MINUTES,
-                minutes -> {
-                    StudyTimetableStore.saveHomeworkReminderLeadMinutes(this, minutes);
-                    HomeworkReminderScheduler.update(this);
-                    renderHomeworkReminder();
                     notifyChanged();
                 });
     }

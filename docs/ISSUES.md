@@ -1074,3 +1074,55 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；app 较上一节 757 新增 4 条 `UpdateManagerCleanupTest`）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）；`git diff --check` 通过。
 - **模拟器实测**：①预置三份 5MB 假安装包（legion-0.13.9 / legion-0.14.3 / legion-0.14.5）且 download_path 指向 0.14.5，冷启动后只剩 0.14.5（待安装保留）；②把 download_version=0.14.4 与 download_path 指向 0.14.5 模拟「已装上新版、记录还指着旧包」，冷启动 MainActivity 后文件与记录一并清掉（目录空、prefs 空），无需打开更新页；③记录版本比当前版本新（仍在待安装/下载）时文件与记录保留。
 - **未验证**：真机。
+
+## 2026-12-09 作业截止提醒：截止前 6／3／1 小时各提醒一次，交完自动不再提醒（Issue #164 一部分）
+
+需求来源：用户要求（2026-12-09）「6小时3小时1小时分别提醒一次，已提交就关闭该提醒」。对应 issue #164 的提醒部分；#164 里「作业页可收起已完成/已提交」的列表筛选不在本次范围。
+
+改造前：提醒只有一个可配提前量（`homework_reminder_lead_minutes`，默认 60 分钟、1–10080），数据源只有 `CustomHomeworkStore` 里的自建作业；学习通导出的作业完全没有提醒，用户交完作业也无从「关掉这一条」。
+
+| 位置 | 内容 |
+| --- | --- |
+| `study/HomeworkReminderPlanner`（重写） | 提醒点固定为 `LEADS_MINUTES = {360, 180, 60}`，每条作业三个点各自独立（id = `taskKey@leadMinutes`）；新增 `Task`（把自建作业与学习通作业收敛成一种）、`remindEpochs`、`upcoming`、`next`、`dueBetween`、`unfired`、`FIRE_TOLERANCE_MILLIS = 20 分钟`；`tasks(imported, custom)` 跳过 `SUBMITTED`／`DONE`、跳过无截止与空标题 |
+| `study/HomeworkReminders`（新） | `pending(context)`：学习通缓存（`StudySessionStore` + `StudyHomeworkCache`）里未提交的作业 + 自建作业，合成待提醒清单 |
+| `study/HomeworkReminderLog`（新） | 记「这个提醒点已响过」：prefs `homework_reminder_log`，id → 实际触发时刻，保留 60 天；`markFired`／`forgetTask`／`clear` |
+| `study/HomeworkReminderScheduler` | 排下一个闹钟前先扣掉 `HomeworkReminderLog.fired` 里的提醒点；仍是「任意时刻只留一个闹钟、触发后滚动续排」 |
+| `study/HomeworkReminderReceiver` | 触发时对 `HomeworkReminders.pending` 取窗口内到期项、扣已响项，逐条发通知后 `markFired`；同一条作业的 6／3／1 小时共用通知 id（后一次替换前一次，不堆三条）；标题「6 小时后截止：作业名」、正文带「课程 · 作业」与截止时间 |
+| `study/CustomHomework` | 删掉 `remindEpochMillis(int)`：提前量不再挂在每条作业上，统一由计划器按截止时间推算；旧 JSON 里的 `lead` 字段照旧忽略 |
+| `study/StudyTimetableStore` | 删除 `KEY_HOMEWORK_REMINDER_LEAD` 与 `load/saveHomeworkReminderLeadMinutes`（课前提醒的 `KEY_CLASS_REMINDER_LEAD` 不动） |
+| `ui/StudySettingsActivity` | 「提醒时间」改为只读展示「截止前 6 / 3 / 1 小时各一次」，去掉提前量输入弹窗；提示行改为「截止前 X · 课程 · 作业」 |
+| `ui/StudyActivity` | 学习通作业列表刷新后（`applyHomework`）重排闹钟——缓存里的状态从「未交」变成「待批阅」时，剩下的提醒点随之作废；删自建作业时清掉它的已响记录 |
+| `ui/StudyDialogs` | 新增/编辑作业的提醒预览改按三个固定点算，只展示最近的未来一次；三个点都已过则红字说明「只会保存作业、不再提醒」 |
+| `ui/AppSettingsActivity` | 设置页概览用同一份 `HomeworkReminders.pending` 与三参 `next`，数量含学习通未提交作业 |
+| `res/layout/activity_study_settings.xml` | 「提醒时间」行去掉点击与 `selectableItemBackground`，变成只读信息行 |
+| `strings.xml` | 删 `study_homework_reminder_lead_dialog_title`／`_lead_invalid`，`_lead_value` 改「截止前 6 / 3 / 1 小时各一次」，新增 `_lead_before`、`study_homework_tag_leads`，通知标题改「%1$s后截止：%2$s」 |
+| 测试 | `HomeworkReminderPlannerTest` 重写为 19 例（三个点与顺序、id 稳定、已过的点跳过、跨作业排序、horizon、闭开窗口、已提交/已完成不提醒、状态变化后消失、无截止跳过、每个点各响一次、改期后重新排上、晚触发容差内仍算已响）；`CustomHomeworkCodecTest` 的旧提前量断言改为断言三个提醒点都在截止前 |
+
+已知取舍：① 提醒点固定在 6／3／1 小时，不再提供自定义提前量——用户明确要这三个点，设置页那行改为只读，减少一处需要解释的配置；② 「已提交就关闭」靠数据源过滤实现：交完作业后学习通缓存刷新（下次拉取或回到作业页）才会更新状态，刷新前那一个提醒点仍可能弹出——这是缓存时效问题，不做本地猜测；③ 自建作业没有「已提交」概念，只能手动删除，删除时一并清掉已响记录；④ 已响记录按 20 分钟容差比对触发时刻，闹钟晚触发不会重复弹，而改过截止时间后旧记录自动失效、三个点重新排上；⑤ 滚动续排仍依赖闹钟唤醒，被系统省电策略限制时可能晚几分钟，容差窗口负责补发。
+
+验证（分口径）：
+
+- **自动化（本机，基于 main `ec9fbfb`）**：`:app:testDebugUnitTest` 767 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 931 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；`HomeworkReminderPlannerTest` 19 例全过）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）。
+- **未验证**：真机与模拟器的通知时序（需要真的等到提醒点，或改系统时间观察 6／3／1 小时三次通知与「交完后不再提醒」）。
+
+## 2026-12-09 作业页「只看未完成」筛选（Issue #164 另一部分）
+
+需求来源：用户要求（2026-12-09）「作业界面可选择关闭（不显示）已完成已提交作业」。与上一节同为 issue #164，这一节做的是列表筛选，不做提醒。
+
+改造前：作业页把 `HomeworkFilter.recent` 的结果全量铺出来，已提交/已完成和待完成混在一起，作业多的账号要滚很久才能找到该交的；没有任何状态筛选入口，也没有「还隐藏了几条」的可见提示。
+
+| 位置 | 内容 |
+| --- | --- |
+| `study/HomeworkViewState`（新） | 开关存 `custom_homework` prefs 的 `homework_hide_finished`（默认关）；`isFinished` 只把 `SUBMITTED`／`DONE` 算完成（`EXPIRED` 不算，逾期的仍要看得见）；`visible`／`hiddenCount` 保持原顺序 |
+| `ui/StudyActivity` | `renderHomeworkList` 按开关过滤后再建行；新增筛选按钮监听、`updateHomeworkFilterUi`（按钮文案与「已隐藏 N 条」）、`hasVisibleHomework`、`showHomeworkContentView`、`showFilteredEmpty`；6 处 `showList()` 调用点改走 `showHomeworkContentView()`，让「全部被隐藏」时落到专门的空态而不是「暂无作业」 |
+| `res/layout/activity_study.xml` | 刷新行下方新增一行：左侧 `textHomeworkHidden`（默认隐藏）+ 右侧 `buttonHomeworkFilter` |
+| `strings.xml` | 新增 `study_homework_filter_only_open`、`study_homework_filter_show_all`、`study_homework_hidden_count`、`study_homework_filter_empty_title`、`study_homework_filter_empty_hint` |
+| 测试 | `HomeworkViewStateTest` 7 例：状态判定（`EXPIRED`／`OTHER` 不算完成）、关时不动列表与顺序、开时只留待完成与已逾期、`hiddenCount` 只在开启时统计、返回副本与源列表独立、空列表安全 |
+
+已知取舍：① 默认**显示全部**，沿用改造前的观感，需要收起的用户自己按一次（开关会记住）；② 过滤只作用于学习通作业列表，自建作业不过滤——它们没有「已提交」状态，只能手动删除；③ 已逾期（`EXPIRED`）不算「已完成」，仍然显示，否则逾期未交的作业会从列表里消失；④ 首页待交作业数与临期提醒都不看这个开关，视图筛选不改变「还欠多少」的口径；⑤ 学习通缓存仍是唯一数据源，交完作业要等缓存刷新，列表状态才会变成「待批阅」。
+
+验证（分口径）：
+
+- **自动化（本机，基于 main `ec9fbfb`）**：`:app:testDebugUnitTest` 774 条（`HomeworkViewStateTest` 7 例全过）、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 938 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）。
+- **真机（OPPO PJF110，Android 15，`org.localroute.app.debug`，2026-12-09，用 adb 注入固定作业缓存）**：① 6 条混合列表默认全显示；点「只看未完成」后剩 4 条、左侧显示「已隐藏 2 条已完成 / 已提交」、顺序不变；② force-stop 重启后开关仍保持选中；③ 把 3 条作业全改成已提交/已完成，进页面直接是空态「没有未完成的作业」+「已隐藏 3 条…」+「显示全部」按钮，点它恢复 3 条；④ 首页「待交作业 3」不随开关变化。
+- **未验证**：学习通真实账号在线拉取后切换筛选（本次用注入的固定缓存验证）；自建作业与筛选共存时的排版。
