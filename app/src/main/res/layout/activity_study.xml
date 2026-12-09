@@ -87,6 +87,34 @@
                     android:padding="@dimen/space_md"
                     android:src="@drawable/ic_study_refresh" />
             </LinearLayout>
+            <!-- 作业筛选：默认全部显示，点一下只留未完成；被折叠的条数在左侧说明 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="@dimen/space_4xl">
+                <TextView
+                    style="@style/Text.Unloop.Note"
+                    android:id="@+id/textHomeworkHidden"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:visibility="gone" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/buttonHomeworkFilter"
+                    style="@style/Widget.Unloop.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="@dimen/touch_min"
+                    android:paddingHorizontal="@dimen/space_md"
+                    android:text="@string/study_homework_filter_only_open"
+                    android:textColor="@color/campus_mint_dark"
+                    android:textSize="@dimen/text_meta"
+                    android:textStyle="bold" />
+            </LinearLayout>
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
