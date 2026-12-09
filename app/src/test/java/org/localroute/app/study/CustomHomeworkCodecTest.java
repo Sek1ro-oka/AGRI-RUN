@@ -54,8 +54,12 @@ public class CustomHomeworkCodecTest {
         assertEquals(1, decoded.size());
         assertEquals("作业", decoded.get(0).title());
         assertEquals(100L, decoded.get(0).deadlineEpochMillis());
-        assertEquals(100L - HomeworkReminderPlanner.clampLead(60) * 60_000L,
-                decoded.get(0).remindEpochMillis(60));
+        // 提醒点改由 HomeworkReminderPlanner 按截止时间统一推算，作业本身不再带提前量。
+        long[] reminds = HomeworkReminderPlanner.remindEpochs(decoded.get(0).deadlineEpochMillis());
+        assertEquals(3, reminds.length);
+        assertTrue(reminds[0] < reminds[1]);
+        assertTrue(reminds[1] < reminds[2]);
+        assertTrue(reminds[2] < decoded.get(0).deadlineEpochMillis());
     }
 
     @Test

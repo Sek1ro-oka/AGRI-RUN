@@ -36,6 +36,7 @@ import org.localroute.app.study.CustomHomeworkStore;
 import org.localroute.app.study.DayAdjustment;
 import org.localroute.app.study.HomeworkFilter;
 import org.localroute.app.study.HomeworkItem;
+import org.localroute.app.study.HomeworkReminderLog;
 import org.localroute.app.study.HomeworkReminderPlanner;
 import org.localroute.app.study.HomeworkReminderScheduler;
 import org.localroute.app.study.SemesterCalendar;
@@ -327,6 +328,8 @@ public class StudyActivity extends AppCompatActivity {
         homework.clear();
         homework.addAll(HomeworkFilter.recent(items, System.currentTimeMillis()));
         renderHomeworkList();
+        // 缓存里的「已提交/已批阅」刚变过时，剩下的截止提醒要一起重排。
+        HomeworkReminderScheduler.update(this);
     }
 
     // ------------------------------------------------------------------ 自建作业
@@ -364,6 +367,8 @@ public class StudyActivity extends AppCompatActivity {
 
     private void onCustomHomeworkDeleted(CustomHomework item) {
         CustomHomeworkStore.remove(this, item.id());
+        // 作业没了，它已经响过的提醒点也不必再记。
+        HomeworkReminderLog.forgetTask(this, "custom:" + item.id());
         HomeworkReminderScheduler.update(this);
         loadCustomHomework();
         if (hasHomeworkContent()) {
@@ -671,9 +676,7 @@ public class StudyActivity extends AppCompatActivity {
         boolean remind = CustomHomeworkStore.loadReminderEnabled(this);
         itemBinding.textHomeworkTag.setVisibility(remind ? View.VISIBLE : View.GONE);
         if (remind) {
-            itemBinding.textHomeworkTag.setText(getString(R.string.study_homework_tag_lead,
-                    HomeworkReminderPlanner.leadLabel(
-                            StudyTimetableStore.loadHomeworkReminderLeadMinutes(this))));
+            itemBinding.textHomeworkTag.setText(R.string.study_homework_tag_leads);
         }
     }
 

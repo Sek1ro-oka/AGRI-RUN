@@ -49,12 +49,12 @@ import org.localroute.app.databinding.ActivityAppSettingsBinding;
 import org.localroute.app.settings.AppearancePreferences;
 import org.localroute.app.study.ClassReminderPlanner;
 import org.localroute.app.study.ClassReminderScheduler;
-import org.localroute.app.study.CustomHomework;
 import org.localroute.app.study.CustomHomeworkStore;
 import org.localroute.app.study.DayAdjustment;
 import org.localroute.app.study.DayAdjustmentLabel;
 import org.localroute.app.study.HomeworkReminderPlanner;
 import org.localroute.app.study.HomeworkReminderScheduler;
+import org.localroute.app.study.HomeworkReminders;
 import org.localroute.app.study.ReminderCenter;
 import org.localroute.app.study.StudySchedule;
 import org.localroute.app.study.StudyTimetableStore;
@@ -588,12 +588,12 @@ public class AppSettingsActivity extends AppCompatActivity {
                     ClassReminderPlanner.DEFAULT_HORIZON_DAYS, adjustments);
             state.nextClassReminder = next == null ? null : next.remindAt;
         }
-        List<CustomHomework> homework = CustomHomeworkStore.load(this);
+        // 提醒覆盖自建作业与学习通未提交作业，所以这里数的是「待提醒」清单，不是自建作业条数。
+        List<HomeworkReminderPlanner.Task> homework = HomeworkReminders.pending(this);
         state.homeworkEnabled = CustomHomeworkStore.loadReminderEnabled(this);
         state.openHomeworkCount = homework.size();
         if (state.homeworkEnabled) {
             HomeworkReminderPlanner.Reminder next = HomeworkReminderPlanner.next(homework, now,
-                    StudyTimetableStore.loadHomeworkReminderLeadMinutes(this),
                     HomeworkReminderPlanner.DEFAULT_HORIZON_DAYS);
             state.nextHomeworkReminder = next == null ? null : next.remindAt;
         }
