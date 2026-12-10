@@ -23,14 +23,13 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * 课程表 4×2：今天剩余课程 + 下一个有课日。
- *
- * <p>左栏只显示当前/下一节及之后的课；今天全部结束后隐藏左栏，右栏占满整行。右栏
- * 首节始终高亮。区块只按数据显隐，高度不够时只截断后面的课。
+ * 课程表 4×2/4×3：今天剩余课程与下一个有课日，按可用高度纵向分组。
+ * 日期与状态始终属于今天，只有今天的下一节课高亮。
  */
 public final class TimetableWidgetWideProvider extends AppWidgetProvider {
 
-    private static final int DEFAULT_ROWS = 2;
+    private static final int DEFAULT_WIDTH_DP = 360;
+    private static final int DEFAULT_HEIGHT_DP = 180;
 
     @Override
     public void onReceive(@NonNull Context context, @NonNull Intent intent) {
@@ -85,28 +84,26 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
     private static void render(@NonNull Context context, @NonNull AppWidgetManager manager,
                                @NonNull int[] appWidgetIds) {
         for (int appWidgetId : appWidgetIds) {
-            int rows = rowsFor(manager.getAppWidgetOptions(appWidgetId));
-            manager.updateAppWidget(appWidgetId, buildViews(context, rows, appWidgetId));
+            Bundle options = manager.getAppWidgetOptions(appWidgetId);
+            int width = dimension(options, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
+                    DEFAULT_WIDTH_DP);
+            int height = dimension(options, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
+                    DEFAULT_HEIGHT_DP);
+            LocalTime now = LocalTime.now();
+            manager.updateAppWidget(appWidgetId, buildViews(context, width, height,
+                    appWidgetId, LocalDate.now(), now.getHour() * 60 + now.getMinute()));
         }
     }
 
-    private static int rowsFor(@Nullable Bundle options) {
-        int heightDp = options == null ? 0
-                : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        return heightDp <= 0 ? DEFAULT_ROWS : TimetableWidgetWidePlan.maxRows(heightDp);
+    private static int dimension(@Nullable Bundle options, String key, int fallback) {
+        int value = options == null ? 0 : options.getInt(key, 0);
+        return value > 0 ? value : fallback;
     }
 
-    /** 包内可见，供仪器测试直接渲染 RemoteViews。 */
+    /** 固定尺寸/时间的入口也供仪器测试直接渲染 RemoteViews。 */
     @NonNull
-    static RemoteViews buildViews(@NonNull Context context, int maxRows, int appWidgetId) {
-        LocalTime now = LocalTime.now();
-        return buildViews(context, maxRows, appWidgetId, LocalDate.now(),
-                now.getHour() * 60 + now.getMinute());
-    }
-
-    @NonNull
-    static RemoteViews buildViews(@NonNull Context context, int maxRows, int appWidgetId,
-                                  @NonNull LocalDate today, int nowMinutes) {
+    static RemoteViews buildViews(@NonNull Context context, int widthDp, int heightDp,
+                                  int appWidgetId, @NonNull LocalDate today, int nowMinutes) {
         List<TimetableCourse> courses = StudyTimetableStore.loadCourses(context);
         TimetableWidgetWidePlan plan = TimetableWidgetWidePlan.of(courses,
                 StudyTimetableStore.loadSchedule(context),
@@ -114,129 +111,158 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
                 StudyTimetableStore.loadTotalWeeks(context),
                 today, nowMinutes, StudyTimetableStore.loadAdjustments(context));
 
+        String date = context.getString(R.string.widget_timetable_date,
+                today.getMonthValue(), today.getDayOfMonth());
+        String meta = context.getString(R.string.widget_timetable_meta,
+                weekdayLabel(context, today), weekText(context, plan));
+        TimetableWidgetWideLayout layout = new TimetableWidgetWideLayout(
+                context, plan, widthDp, heightDp, date, meta);
         RemoteViews views = new RemoteViews(context.getPackageName(),
                 R.layout.widget_timetable_wide);
         views.setOnClickPendingIntent(R.id.widgetWideRoot, openTimetable(context, appWidgetId));
-        views.setViewVisibility(R.id.widgetWideStatus, android.view.View.GONE);
+        views.setViewPadding(R.id.widgetWideRoot, layout.horizontalPadding, layout.verticalPadding,
+                layout.horizontalPadding, layout.bottomPadding);
+        views.setViewPadding(R.id.widgetWideGroups, 0, layout.headerGap, 0, 0);
+        views.setViewPadding(R.id.widgetWideEmpty, 0, layout.headerGap, 0, 0);
+        views.removeAllViews(R.id.widgetWideHeader);
+        views.addView(R.id.widgetWideHeader, new RemoteViews(context.getPackageName(),
+                layout.stackedHeader ? R.layout.widget_timetable_wide_header_compact
+                        : R.layout.widget_timetable_wide_header));
+        views.setTextViewText(R.id.widgetWideDate, date);
+        views.setTextViewTextSize(R.id.widgetWideDate, android.util.TypedValue.COMPLEX_UNIT_PX,
+                layout.dateTextSize);
+        views.setTextViewText(R.id.widgetWideWeek, meta);
+        views.setInt(R.id.widgetWideStatus, "setMinimumWidth", layout.statusWidth);
+        views.setTextViewText(R.id.widgetWideStatus, todayStatus(context, plan));
+        views.setTextColor(R.id.widgetWideStatus, ContextCompat.getColor(context,
+                plan.todayUpcoming().isEmpty() ? R.color.widget_wide_muted
+                        : R.color.widget_wide_on_highlight));
+        views.removeAllViews(R.id.widgetWideGroups);
+        views.setViewVisibility(R.id.widgetWideGroups, android.view.View.VISIBLE);
         views.setViewVisibility(R.id.widgetWideEmpty, android.view.View.GONE);
-        views.setViewVisibility(R.id.widgetWideColumns, android.view.View.VISIBLE);
-        views.setViewVisibility(R.id.widgetWideHeader,
-                plan.notImported() ? android.view.View.GONE : android.view.View.VISIBLE);
 
         if (plan.notImported()) {
             showEmpty(context, views, R.string.widget_timetable_not_imported);
-            return views;
-        }
-        views.setTextViewText(R.id.widgetWideDate, context.getString(
-                R.string.widget_timetable_date,
-                plan.today().getMonthValue(), plan.today().getDayOfMonth()));
-        views.setTextViewText(R.id.widgetWideWeek, context.getString(
-                R.string.widget_timetable_meta,
-                weekdayLabel(context, plan.today()), weekText(context, plan)));
-        if (plan.semesterDone()) {
+        } else if (plan.semesterDone()) {
             showEmpty(context, views, R.string.widget_timetable_semester_done);
-            return views;
-        }
-
-        boolean hasToday = !plan.todayUpcoming().isEmpty();
-        TimetableWidgetWidePlan.Day next = plan.nextDay();
-        boolean hasNext = next != null;
-        if (!hasToday) {
-            views.setViewVisibility(R.id.widgetWideStatus, android.view.View.VISIBLE);
-            views.setTextViewText(R.id.widgetWideStatus, context.getString(
-                    plan.todayDone() ? R.string.widget_timetable_today_done
-                            : plan.todayClosed() ? R.string.widget_timetable_holiday
-                            : R.string.widget_timetable_today_none));
-        } else if (plan.currentToday() != null) {
-            views.setViewVisibility(R.id.widgetWideStatus, android.view.View.VISIBLE);
-            views.setTextViewText(R.id.widgetWideStatus,
-                    context.getString(R.string.widget_timetable_in_class));
-        } else {
-            views.setViewVisibility(R.id.widgetWideStatus, android.view.View.VISIBLE);
-            views.setTextViewText(R.id.widgetWideStatus, context.getString(
-                    R.string.widget_timetable_next_at, plan.nextToday().startLabel()));
-        }
-        if (!hasToday && !hasNext) {
+        } else if (layout.todayRows + layout.nextRows == 0) {
             showEmpty(context, views, R.string.widget_timetable_next_none,
                     TimetableWidgetWidePlan.HORIZON_DAYS);
-            return views;
-        }
-
-        views.setViewVisibility(R.id.widgetWideLeftColumn,
-                hasToday ? android.view.View.VISIBLE : android.view.View.GONE);
-        views.setViewVisibility(R.id.widgetWideRightColumn,
-                hasNext ? android.view.View.VISIBLE : android.view.View.GONE);
-        views.removeAllViews(R.id.widgetWideLeftRows);
-        views.removeAllViews(R.id.widgetWideRightRows);
-        views.setViewVisibility(R.id.widgetWideLeftNote, android.view.View.GONE);
-        views.setViewVisibility(R.id.widgetWideRightNote, android.view.View.GONE);
-
-        if (hasToday) {
-            bindColumn(context, views, R.id.widgetWideLeftRows, R.id.widgetWideLeftNote,
-                    plan.todayUpcoming(), maxRows, plan.highlightedToday());
-        }
-        if (hasNext) {
-            views.setTextViewText(R.id.widgetWideNextTitle, dateTitle(context, next.date()));
-            bindColumn(context, views, R.id.widgetWideRightRows, R.id.widgetWideRightNote,
-                    next.slots(), maxRows, next.slots().get(0));
+        } else {
+            if (layout.todayRows > 0) {
+                views.addView(R.id.widgetWideGroups, groupViews(context,
+                        context.getString(R.string.widget_timetable_today_title), "",
+                        plan.todayUpcoming(), layout.todayRows, plan.nextToday(), layout, false));
+            }
+            if (layout.nextRows > 0) {
+                TimetableWidgetWidePlan.Day next = plan.nextDay();
+                String title = next.date().equals(today.plusDays(1))
+                        ? context.getString(R.string.widget_timetable_wide_tomorrow)
+                        : context.getString(R.string.widget_timetable_wide_weekday_courses,
+                                weekdayLabel(context, next.date()));
+                views.addView(R.id.widgetWideGroups, groupViews(context, title,
+                        dateTitle(context, next.date()), next.slots(), layout.nextRows,
+                        null, layout, layout.todayRows > 0));
+            }
         }
         return views;
     }
 
-    private static void bindColumn(@NonNull Context context, @NonNull RemoteViews views,
-                                   int rowsId, int noteId,
-                                   @NonNull List<TimetableWidgetWidePlan.Slot> slots,
-                                   int maxRows,
-                                   @Nullable TimetableWidgetWidePlan.Slot highlight) {
-        int limit = Math.max(1, maxRows);
-        int end = Math.min(limit, slots.size());
-        for (int i = 0; i < end; i++) {
-            TimetableWidgetWidePlan.Slot slot = slots.get(i);
-            views.addView(rowsId, rowViews(context, slot, slot == highlight));
+    @NonNull
+    private static String todayStatus(Context context, TimetableWidgetWidePlan plan) {
+        if (plan.notImported()) {
+            return context.getString(R.string.widget_timetable_wide_not_imported);
         }
-        int hidden = slots.size() - end;
-        if (hidden > 0) {
-            views.setViewVisibility(noteId, android.view.View.VISIBLE);
-            views.setTextViewText(noteId,
-                    context.getString(R.string.widget_timetable_more_after, hidden));
+        if (!plan.todayUpcoming().isEmpty()) {
+            return context.getString(R.string.widget_timetable_wide_remaining,
+                    plan.todayUpcoming().size());
         }
+        return context.getString(plan.todayDone() ? R.string.widget_timetable_today_done
+                : R.string.widget_timetable_wide_today_none);
     }
 
-    private static void showEmpty(@NonNull Context context, @NonNull RemoteViews views,
-                                  int textRes, Object... args) {
-        views.setViewVisibility(R.id.widgetWideColumns, android.view.View.GONE);
+    @NonNull
+    private static RemoteViews groupViews(Context context, String title, String date,
+                                          List<TimetableWidgetWidePlan.Slot> slots, int count,
+                                          @Nullable TimetableWidgetWidePlan.Slot highlight,
+                                          TimetableWidgetWideLayout layout, boolean second) {
+        RemoteViews group = new RemoteViews(context.getPackageName(),
+                R.layout.widget_timetable_wide_group);
+        group.setViewPadding(R.id.widgetWideGroup, 0, second ? layout.groupGap : 0, 0, 0);
+        group.setViewVisibility(R.id.widgetWideGroupHeader,
+                date.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        group.setTextViewText(R.id.widgetWideGroupTitle, title);
+        group.setTextViewText(R.id.widgetWideGroupDate, date);
+        int hidden = slots.size() - count;
+        group.setViewVisibility(R.id.widgetWideGroupMore,
+                android.view.View.GONE);
+        group.setTextViewText(R.id.widgetWideGroupMore,
+                context.getString(R.string.widget_timetable_wide_more, hidden));
+        group.setContentDescription(R.id.widgetWideGroupTitle, hidden > 0
+                ? title + "，" + context.getString(R.string.widget_timetable_more_after, hidden)
+                : title);
+        group.setContentDescription(R.id.widgetWideGroup, hidden > 0
+                ? title + "，" + context.getString(R.string.widget_timetable_more_after, hidden)
+                : title);
+        group.removeAllViews(R.id.widgetWideGroupRows);
+        for (int i = 0; i < count; i++) {
+            TimetableWidgetWidePlan.Slot slot = slots.get(i);
+            RemoteViews row = rowViews(context, slot, slot == highlight, layout);
+            row.setViewPadding(R.id.widgetWideRowFrame, 0, i > 0 ? layout.rowGap : 0, 0, 0);
+            group.addView(R.id.widgetWideGroupRows, row);
+        }
+        return group;
+    }
+
+    private static void showEmpty(Context context, RemoteViews views, int textRes,
+                                  Object... args) {
+        views.setViewVisibility(R.id.widgetWideGroups, android.view.View.GONE);
         views.setViewVisibility(R.id.widgetWideEmpty, android.view.View.VISIBLE);
-        views.setTextViewText(R.id.widgetWideEmpty,
-                args.length == 0 ? context.getString(textRes)
+        views.setTextViewText(R.id.widgetWideEmptyTitle, context.getString(
+                textRes == R.string.widget_timetable_not_imported
+                        ? R.string.widget_timetable_wide_import_title
+                        : R.string.widget_timetable_wide_no_courses));
+        views.setTextViewText(R.id.widgetWideEmptyText,
+                textRes == R.string.widget_timetable_not_imported
+                        ? context.getString(R.string.widget_timetable_wide_import_help)
+                        : args.length == 0 ? context.getString(textRes)
                         : context.getString(textRes, args));
     }
 
     @NonNull
-    private static RemoteViews rowViews(@NonNull Context context,
-                                        @NonNull TimetableWidgetWidePlan.Slot slot,
-                                        boolean highlight) {
+    private static RemoteViews rowViews(Context context, TimetableWidgetWidePlan.Slot slot,
+                                        boolean highlight, TimetableWidgetWideLayout layout) {
         RemoteViews row = new RemoteViews(context.getPackageName(),
                 R.layout.widget_timetable_wide_row);
         TimetableCourse course = slot.course();
         String name = course.name().isEmpty()
                 ? context.getString(R.string.widget_timetable_unnamed_course) : course.name();
-        row.setTextViewText(R.id.widgetWideRowTime,
-                slot.startLabel() + " – " + slot.endLabel());
+        row.setInt(R.id.widgetWideRowCard, "setMinimumHeight", layout.rowHeight);
+        row.setInt(R.id.widgetWideRowTimes, "setMinimumWidth", layout.timeWidth);
+        row.setTextViewTextSize(R.id.widgetWideRowTime, android.util.TypedValue.COMPLEX_UNIT_PX,
+                layout.timeTextSize);
+        row.setInt(R.id.widgetWideRowName, "setMaxLines", layout.nameLines);
+        row.setTextViewText(R.id.widgetWideRowTime, slot.startLabel());
+        row.setTextViewText(R.id.widgetWideRowEnd, slot.endLabel());
         row.setTextViewText(R.id.widgetWideRowName, name);
-        String place = course.location();
-        row.setTextViewText(R.id.widgetWideRowPlace, place);
-        row.setViewVisibility(R.id.widgetWideRowPlace,
-                place.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        row.setTextViewText(R.id.widgetWideRowPlace, course.location());
+        row.setViewVisibility(R.id.widgetWideRowBadge, highlight || slot.live()
+                ? android.view.View.VISIBLE : android.view.View.GONE);
+        row.setTextViewText(R.id.widgetWideRowBadge, context.getString(highlight
+                ? R.string.widget_timetable_wide_next_badge : R.string.widget_timetable_in_class));
         row.setInt(R.id.widgetWideRowCard, "setBackgroundResource",
-                highlight ? R.drawable.bg_widget_course_next
-                        : R.drawable.bg_widget_course_neutral);
+                highlight ? R.drawable.bg_widget_wide_next : R.drawable.bg_widget_wide_course);
         int strong = ContextCompat.getColor(context,
-                highlight ? R.color.campus_mint_dark : R.color.campus_ink);
+                highlight ? R.color.widget_wide_on_highlight : R.color.widget_wide_text);
         int weak = ContextCompat.getColor(context,
-                highlight ? R.color.campus_mint_dark : R.color.campus_muted);
+                highlight ? R.color.widget_wide_highlight_secondary : R.color.widget_wide_muted);
+        row.setInt(R.id.widgetWideRowDivider, "setBackgroundColor", ContextCompat.getColor(context,
+                highlight ? R.color.widget_wide_highlight_divider : R.color.widget_wide_divider));
         row.setTextColor(R.id.widgetWideRowName, strong);
-        row.setTextColor(R.id.widgetWideRowTime, weak);
+        row.setTextColor(R.id.widgetWideRowTime, strong);
+        row.setTextColor(R.id.widgetWideRowEnd, weak);
         row.setTextColor(R.id.widgetWideRowPlace, weak);
+        row.setTextColor(R.id.widgetWideRowBadge, highlight ? strong : weak);
         return row;
     }
 
@@ -252,7 +278,7 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
         if (plan.teachingWeek() < 1) {
             return context.getString(R.string.widget_timetable_week_off);
         }
-        return context.getString(R.string.widget_timetable_week, plan.teachingWeek());
+        return context.getString(R.string.widget_timetable_wide_week, plan.teachingWeek());
     }
 
     @NonNull
