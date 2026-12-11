@@ -30,8 +30,8 @@ android {
         applicationId 'org.localroute.app'
         minSdk 29
         targetSdk 35
-        versionCode 51
-        versionName '0.14.5'
+        versionCode 52
+        versionName '0.14.6'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         // 不想被语言分包影响：本项目只有中文资源
         resourceConfigurations += ['zh', 'en']
