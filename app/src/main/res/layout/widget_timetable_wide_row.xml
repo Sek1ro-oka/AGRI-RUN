@@ -1,48 +1,111 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4×2 课程行：时间、课程名、地点；背景由代码按当前/下一节或下一有课日首节切换。 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 左侧起止时间，右侧课程/教室；日期分组和课程状态由 Provider 绑定。
+     外层 FrameLayout 只用于接收行间距（RemoteViews 通过 top padding 实现），勿删。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/widgetWideRowCard"
+    android:id="@+id/widgetWideRowFrame"
+    tools:ignore="UselessParent"
     android:layout_width="match_parent"
-    android:layout_height="0dp"
-    android:layout_marginBottom="1dp"
-    android:layout_weight="1"
-    android:background="@drawable/bg_widget_course_neutral"
-    android:gravity="center_vertical"
-    android:orientation="vertical"
-    android:paddingStart="4dp"
-    android:paddingTop="2dp"
-    android:paddingEnd="4dp"
-    android:paddingBottom="2dp"
-    tools:ignore="SmallSp,DisableBaselineAlignment">
-
-    <TextView
-        android:id="@+id/widgetWideRowTime"
+    android:layout_height="wrap_content">
+    <LinearLayout
+        android:id="@+id/widgetWideRowCard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/campus_muted"
-        android:textSize="7sp" />
+        android:background="@drawable/bg_widget_wide_course"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/space_xl"
+        android:paddingTop="@dimen/space_xs"
+        android:paddingEnd="@dimen/space_xl"
+        android:paddingBottom="@dimen/space_xs">
 
-    <TextView
-        android:id="@+id/widgetWideRowName"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/campus_ink"
-        android:textSize="10sp"
-        android:textStyle="bold" />
+        <LinearLayout
+            android:id="@+id/widgetWideRowTimes"
+            android:layout_width="wrap_content"
+            android:minWidth="@dimen/widget_wide_time_width"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/widgetWideRowPlace"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textColor="@color/campus_muted"
-        android:textSize="7sp" />
-</LinearLayout>
+            <TextView
+                android:id="@+id/widgetWideRowTime"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:fallbackLineSpacing="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_wide_text"
+                android:textSize="@dimen/widget_wide_time_text"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widgetWideRowEnd"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false" android:fallbackLineSpacing="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_wide_muted"
+                android:textSize="@dimen/widget_wide_end_text" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widgetWideRowDivider"
+            android:layout_width="@dimen/stroke_edge"
+            android:layout_height="@dimen/widget_wide_divider_height"
+            android:layout_marginStart="@dimen/space_sm"
+            android:layout_marginTop="@dimen/space_xs"
+            android:layout_marginEnd="@dimen/space_xl"
+            android:layout_marginBottom="@dimen/space_xs"
+            android:background="@color/widget_wide_divider"
+            android:contentDescription="@null" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widgetWideRowName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false" android:fallbackLineSpacing="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_wide_text"
+                android:textSize="@dimen/widget_wide_name_text"
+                android:textFontWeight="600" />
+
+            <LinearLayout
+                android:layout_marginTop="@dimen/space_hair"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/widgetWideRowPlace"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false" android:fallbackLineSpacing="false"
+                    android:maxLines="1"
+                    android:textColor="@color/widget_wide_muted"
+                    android:textSize="@dimen/widget_wide_place_text" />
+
+                <TextView
+                    android:id="@+id/widgetWideRowBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/space_sm"
+                    android:includeFontPadding="false" android:fallbackLineSpacing="false"
+                    android:maxLines="1"
+                    android:text="@string/widget_timetable_wide_next_badge"
+                    android:textColor="@color/widget_wide_on_highlight"
+                    android:textSize="@dimen/widget_wide_badge_text"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

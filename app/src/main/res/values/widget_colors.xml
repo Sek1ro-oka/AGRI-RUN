@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_wide_surface">#FFFFFF</color>
+    <color name="widget_wide_card">#F3F4F5</color>
+    <color name="widget_wide_date_text">#19251F</color>
+    <color name="widget_wide_text">#242C36</color>
+    <color name="widget_wide_muted">#626A73</color>
+    <color name="widget_wide_highlight">#E3F2E9</color>
+    <color name="widget_wide_on_highlight">#226B4A</color>
+    <color name="widget_wide_highlight_secondary">#548E75</color>
+    <color name="widget_wide_divider">#D9DEE1</color>
+    <color name="widget_wide_highlight_divider">#BBD5C6</color>
+    <color name="widget_wide_outline">#E0E5E2</color>
+</resources>

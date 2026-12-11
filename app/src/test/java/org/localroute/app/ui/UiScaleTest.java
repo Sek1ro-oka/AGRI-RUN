@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  *
  * <p>这些规则纯靠读源文件成立，跑不了真机也能拦住「随手写个 13dp」的下一次回潮。
  * 小组件布局（{@code widget_*.xml}）例外：它的可用高度是桌面格子给的，
- * 不跟应用内的尺度缩放。
+ * 不跟应用内的尺度缩放；这类布局允许引用 {@code widget_dimens.xml} 的专属令牌。
  */
 public class UiScaleTest {
 
@@ -138,10 +138,16 @@ public class UiScaleTest {
 
     private static Map<String, String> dimens() throws IOException {
         Map<String, String> values = new LinkedHashMap<>();
-        Matcher m = Pattern.compile("<dimen name=\"([^\"]+)\">([^<]+)</dimen>")
-                .matcher(read(new File(dir("res/values"), "dimens.xml")));
-        while (m.find()) {
-            values.put(m.group(1), m.group(2).trim());
+        for (String name : new String[] {"dimens.xml", "widget_dimens.xml"}) {
+            File file = new File(dir("res/values"), name);
+            if (!file.isFile()) {
+                continue;
+            }
+            Matcher m = Pattern.compile("<dimen name=\"([^\"]+)\">([^<]+)</dimen>")
+                    .matcher(read(file));
+            while (m.find()) {
+                values.put(m.group(1), m.group(2).trim());
+            }
         }
         assertFalse("dimens.xml 没解析到令牌", values.isEmpty());
         return values;

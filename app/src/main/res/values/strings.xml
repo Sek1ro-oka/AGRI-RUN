@@ -1000,7 +1000,6 @@
     <string name="widget_choose_wide">课程表 · 4×2/4×3</string>
     <string name="widget_timetable_wide_label">课程表 4×2/4×3</string>
     <string name="widget_timetable_wide_description">今天的剩余课程 + 下一个有课日；按空间自适应，4×2/4×3</string>
-    <string name="widget_timetable_wide_preview_next">12月3日 · 周四</string>
     <string name="widget_timetable_preview_date">12月1日</string>
     <string name="widget_timetable_preview_date_long">12月1日</string>
     <string name="widget_timetable_preview_meta">周二 · 第13周</string>
@@ -1018,6 +1017,17 @@
     <string name="widget_timetable_not_imported">还没有课表\n点按导入或手动添加</string>
     <string name="widget_timetable_more_after">后面还有 %1$d 节</string>
     <string name="widget_timetable_week_ended">已结课</string>
+    <string name="widget_timetable_wide_today_none">今日无课</string>
+    <string name="widget_timetable_wide_remaining">剩余 %1$d 节</string>
+    <string name="widget_timetable_wide_tomorrow">明日课程</string>
+    <string name="widget_timetable_wide_weekday_courses">%1$s课程</string>
+    <string name="widget_timetable_wide_no_courses">暂无课程</string>
+    <string name="widget_timetable_wide_next_badge">下一节</string>
+    <string name="widget_timetable_wide_more">+%1$d 节</string>
+    <string name="widget_timetable_wide_not_imported">尚未导入</string>
+    <string name="widget_timetable_wide_import_title">还没有课表</string>
+    <string name="widget_timetable_wide_import_help">点按导入或手动添加</string>
+    <string name="widget_timetable_wide_week">第%1$d周</string>
     <string name="app_settings_widget_title">桌面课表小组件</string>
     <string name="app_settings_widget_subtitle">课程表 2×2 或 4×2/4×3，任选一种</string>
     <string name="widget_pin_success">小组件已添加</string>

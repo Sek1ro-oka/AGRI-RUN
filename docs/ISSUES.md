@@ -1074,3 +1074,23 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；app 较上一节 757 新增 4 条 `UpdateManagerCleanupTest`）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）；`git diff --check` 通过。
 - **模拟器实测**：①预置三份 5MB 假安装包（legion-0.13.9 / legion-0.14.3 / legion-0.14.5）且 download_path 指向 0.14.5，冷启动后只剩 0.14.5（待安装保留）；②把 download_version=0.14.4 与 download_path 指向 0.14.5 模拟「已装上新版、记录还指着旧包」，冷启动 MainActivity 后文件与记录一并清掉（目录空、prefs 空），无需打开更新页；③记录版本比当前版本新（仍在待安装/下载）时文件与记录保留。
 - **未验证**：真机。
+
+## 2026-12-11 桌面课程表 4×2/4×3 组件按参考设计重构
+
+需求来源：宽版课程表组件（4×2/4×3）按 360 宽参考稿重做：由「今天/下一有课日」双栏改为按日期纵向分组的近期课程预览；只改展示层，数据、刷新、点击与 2×2 组件不动（#166）。
+
+| 位置 | 内容 |
+| --- | --- |
+| `widget/TimetableWidgetWideProvider` | 头部常驻「日期 · 星期与周次 · 当天状态」（剩余 N 节／今日无课／今日已结束／尚未导入）；课程按日期纵向分组（今天组无标题，明日/周X组带标题与日期）；只有今天下一节绿色高亮，正在上的课用「正在上课」徽标、不抢高亮；行内左侧大号开始时间＋小号结束时间，右侧课名（窄网格大字体可两行）＋教室；移除旧双栏与「今日课程」重复标题；数据/刷新/点击/2×2 均未改 |
+| `widget/TimetableWidgetWideLayout`（新） | 显示容量：按组件宽高与系统字体缩放真实 inflate+measure（中文回退行高、状态文字宽度）决定头部是否换行、今日/明日行数、行高与间距；空间够时用 50dp 预览行多塞一节明日课程；窄网格（<300dp）且大字体时课名两行。仅测量用途，inflate 不挂父容器（lint 已就地注明） |
+| 资源 | 新增 widget_timetable_wide{,_group,_header,_header_compact,_row} 布局与 bg/ic drawable；`widget_wide_*` 浅色与 values-night 深色两套色板（surface/card/text/muted/highlight/divider/outline）；widget_dimens 定义 24/12 圆角、16 内边距、56/50/48/64 行高与字号（13.5sp 课名等）；strings 新增 11 条；`preview_widget_wide.png` 同步新设计 |
+| `ui/UiScaleTest` | 令牌登记扩展到 `values/widget_dimens.xml`（小组件布局本就有尺度豁免，专属令牌文件纳入同一登记表后，`everyDimenReferenceExists` 继续兜底布局引用）；顺带删除旧布局遗留、已无引用的占位字符串 `widget_timetable_wide_preview_next`，lint 与 main 基线持平 |
+| 测试 | 新增 10 场景仪器测试 `TimetableWidgetWideRenderTest`（真实 RemoteViews apply + 边界断言）：360 参考稿、两种尺寸深浅色、跨天分组、正在上课且仅下一节高亮、明日/未来、今日已结束、无未来课与学期结束、未导入、长名称/窄网格/130% 字体、头部跨状态位置稳定与溢出计数；数据层 `TimetableWidgetWidePlanTest` 11 例未动（数据层未改） |
+
+已知取舍：① 停课日宽版只显示「今日无课」，不单列「今天放假」（2×2 仍保留放假状态，两组件存在措辞差异，后续可补 `todayClosed` 分支）；② 被截断课程的「+N 节」只写进无障碍描述，界面不可见——今天组由头部「剩余 N 节」补偿，明日组被截断时无可见提示，必要时可把分组标题行的 `widgetWideGroupMore` 改为可见；③ 组件使用独立的 widget_wide_* 色板，不复用 App 主题的 campus_* 令牌；④ 容量按真实测量而非 maxRows 粗算，每次更新多几次 inflate/measure（widget 更新频率低，可接受）；⑤ 极小尺寸下（今日无课且明日有课但高度不足）会强制预览一行明日课程，存在轻微溢出风险，尚未单独覆盖。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；`TimetableWidgetWidePlanTest` 11 例在列）；`:app:lintDebug` 0 errors / 270 warnings（与 main 基线持平：新增代码的 InflateParams 已就地注明、CutPasteId 已缓存、UselessParent 已就地忽略）；`:app:assembleDebug` BUILD SUCCESSFUL。
+- **模拟器实测（Android 15，1080×2340 @440）**：`TimetableWidgetWideRenderTest` 10 例全过（真实渲染断言文字、卡片边界、深浅色与字体缩放）。
+- **未验证**：真机桌面（HyperOS 的组件缩放/圆角裁剪观感）。
