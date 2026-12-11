@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** 只负责显示容量：复用 WidePlan 的课程顺序和每组上限，按字体与高度排版。 */
+@android.annotation.SuppressLint("InflateParams")
+// 这里的 inflate 只为测量：不 attach 到父容器，尺码由具体宽高决定。
 final class TimetableWidgetWideLayout {
     final boolean stackedHeader;
     final int statusWidth;
@@ -64,15 +66,15 @@ final class TimetableWidgetWideLayout {
                 + res.getDimensionPixelSize(R.dimen.space_md) + statusWidth > contentWidth;
         if (stackedHeader) {
             header = inflater.inflate(R.layout.widget_timetable_wide_header_compact, null);
+            dateView = header.findViewById(R.id.widgetWideDate);
+            metaView = header.findViewById(R.id.widgetWideWeek);
+            statusView = header.findViewById(R.id.widgetWideStatus);
         }
-        dateTextSize = stackedHeader
-                ? ((TextView) header.findViewById(R.id.widgetWideDate)).getTextSize()
-                : dateView.getTextSize();
-        ((TextView) header.findViewById(R.id.widgetWideDate)).setTextSize(
-                android.util.TypedValue.COMPLEX_UNIT_PX, dateTextSize);
-        ((TextView) header.findViewById(R.id.widgetWideDate)).setText(date);
-        ((TextView) header.findViewById(R.id.widgetWideWeek)).setText(meta);
-        header.findViewById(R.id.widgetWideStatus).setMinimumWidth(statusWidth);
+        dateTextSize = dateView.getTextSize();
+        dateView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, dateTextSize);
+        dateView.setText(date);
+        metaView.setText(meta);
+        statusView.setMinimumWidth(statusWidth);
         int available = Math.round(heightDp * density)
                 - 2 * verticalPadding
                 - measuredHeight(header, contentWidth)

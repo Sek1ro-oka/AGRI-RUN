@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 左侧起止时间，右侧课程/教室；日期分组和课程状态由 Provider 绑定。 -->
+<!-- 左侧起止时间，右侧课程/教室；日期分组和课程状态由 Provider 绑定。
+     外层 FrameLayout 只用于接收行间距（RemoteViews 通过 top padding 实现），勿删。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widgetWideRowFrame"
+    tools:ignore="UselessParent"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
     <LinearLayout

@@ -1000,7 +1000,6 @@
     <string name="widget_choose_wide">课程表 · 4×2/4×3</string>
     <string name="widget_timetable_wide_label">课程表 4×2/4×3</string>
     <string name="widget_timetable_wide_description">今天的剩余课程 + 下一个有课日；按空间自适应，4×2/4×3</string>
-    <string name="widget_timetable_wide_preview_next">12月3日 · 周四</string>
     <string name="widget_timetable_preview_date">12月1日</string>
     <string name="widget_timetable_preview_date_long">12月1日</string>
     <string name="widget_timetable_preview_meta">周二 · 第13周</string>
