@@ -88,6 +88,16 @@ public class HomeworkViewStateTest {
         assertEquals(0, HomeworkViewState.hiddenCount(java.util.Collections.emptyList(), true));
     }
 
+    /** 状态重载与条目重载必须给出同一个答案：提醒排期用的是状态重载。 */
+    @Test
+    public void statusOverloadMatchesItemOverload() {
+        for (HomeworkItem.Status status : HomeworkItem.Status.values()) {
+            assertEquals("状态 " + status,
+                    HomeworkViewState.isFinished(item(1, status, NOW)),
+                    HomeworkViewState.isFinished(status));
+        }
+    }
+
     private static HomeworkItem item(int workId, HomeworkItem.Status status, long deadline) {
         return new HomeworkItem("高数", "作业" + workId, "", status, deadline, "",
                 "https://x/work/view?workId=" + workId, false);

@@ -110,6 +110,11 @@ public class StudySettingsActivity extends AppCompatActivity {
     private List<TimetableCourse> pendingImport = Collections.emptyList();
     /** 预演对话框上要写明这批课从哪来；分享码不需要说，留空串。 */
     private String pendingImportSource = "";
+    /**
+     * 升级前用户自己调过的作业提前量（分钟），进页面时从存储里取走并删键。
+     * 提醒改成固定的 6／3／1 小时后它不再生效，这一页负责把「为什么失效」说一次。
+     */
+    private int legacyHomeworkLead = StudyTimetableStore.NO_LEGACY_HOMEWORK_LEAD;
 
     /** 导出 .ics 用的保存面板：文本在点「导出」时就生成好，等用户选完落点再写。 */
     private final ActivityResultLauncher<Intent> icsLauncher =
@@ -151,6 +156,8 @@ public class StudySettingsActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         binding = ActivityStudySettingsBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        // 一次性迁移：旧版「作业提前量」已经不起作用，取走旧值后本页提示一次（键随之删除）。
+        legacyHomeworkLead = StudyTimetableStore.takeLegacyHomeworkReminderLead(this);
 
         binding.buttonSettingsBack.setOnClickListener(view -> finish());
         binding.buttonSwitchAccount.setOnClickListener(view -> onSwitchAccount());
@@ -1250,6 +1257,7 @@ public class StudySettingsActivity extends AppCompatActivity {
         // 提醒点是固定的三个（截止前 6 / 3 / 1 小时），不再让用户逐条填提前量。
         binding.textHomeworkReminderLeadValue.setText(getString(
                 R.string.study_homework_reminder_lead_value));
+        renderLegacyHomeworkLead();
         // 自建作业、学习通作业或开关可能刚改过，每次回到本页按存储重排一次闹钟（幂等）。
         HomeworkReminderScheduler.update(this);
         if (!enabled) {
@@ -1274,6 +1282,20 @@ public class StudySettingsActivity extends AppCompatActivity {
                 next.task.label(),
                 getString(R.string.study_homework_reminder_lead_before, next.leadLabel())),
                 false);
+    }
+
+    /**
+     * 升级提示：旧版「作业提前量」在改成固定 6／3／1 小时后不再生效，
+     * 取到旧值时把这件事写在提醒行下面，说明为什么原来的设置消失了。
+     */
+    private void renderLegacyHomeworkLead() {
+        if (legacyHomeworkLead < 0) {
+            binding.textHomeworkReminderLeadMigrated.setVisibility(View.GONE);
+            return;
+        }
+        binding.textHomeworkReminderLeadMigrated.setText(getString(
+                R.string.study_homework_reminder_lead_migrated, legacyHomeworkLead));
+        binding.textHomeworkReminderLeadMigrated.setVisibility(View.VISIBLE);
     }
 
     private void showHomeworkReminderHint(@NonNull String message, boolean danger) {

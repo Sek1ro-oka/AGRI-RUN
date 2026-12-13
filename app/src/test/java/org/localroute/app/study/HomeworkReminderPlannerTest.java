@@ -174,6 +174,21 @@ public class HomeworkReminderPlannerTest {
         assertEquals("高数 · 第一次作业", tasks.get(0).label());
     }
 
+    /** 逾期未交（EXPIRED）与未知状态都还挂着「没做完」，提醒照排——口径与列表筛选一致。 */
+    @Test
+    public void expiredAndUnknownImportedHomeworkStillReminded() {
+        List<HomeworkItem> imported = Arrays.asList(
+                imported("高数", "逾期作业", HomeworkItem.Status.EXPIRED,
+                        "https://i.chaoxing.com/work?workId=2001", 2026, 12, 1, 21, 0),
+                imported("高数", "未知状态", HomeworkItem.Status.OTHER,
+                        "https://i.chaoxing.com/work?workId=2002", 2026, 12, 1, 21, 0));
+        List<HomeworkReminderPlanner.Task> tasks =
+                HomeworkReminderPlanner.tasks(imported, Collections.emptyList());
+        assertEquals(2, tasks.size());
+        assertFalse(HomeworkViewState.isFinished(HomeworkItem.Status.EXPIRED));
+        assertFalse(HomeworkViewState.isFinished(HomeworkItem.Status.OTHER));
+    }
+
     /** 交完作业后缓存变成「已提交」，剩下的提醒点立刻作废——这就是「已提交就关闭该提醒」。 */
     @Test
     public void submittedHomeworkDisappearsAfterStatusChange() {
@@ -275,5 +290,35 @@ public class HomeworkReminderPlannerTest {
                 - HomeworkReminderPlanner.FIRE_TOLERANCE_MILLIS - 1);
         assertEquals(1, HomeworkReminderPlanner.unfired(Collections.singletonList(reminder),
                 firedAt).size());
+    }
+
+    /** 容差是闭区间、两侧对称：正好 ±20 分钟仍算响过，再多 1 毫秒就重新排上。 */
+    @Test
+    public void toleranceIsSymmetricAndInclusive() {
+        HomeworkReminderPlanner.Reminder reminder = HomeworkReminderPlanner.upcoming(
+                Collections.singletonList(task("作业", 2026, 12, 1, 21, 0)),
+                LocalDateTime.of(2026, 12, 1, 0, 0), 30).get(0);
+        long tolerance = HomeworkReminderPlanner.FIRE_TOLERANCE_MILLIS;
+        Map<String, Long> firedAt = new HashMap<>();
+
+        firedAt.put(reminder.id(), reminder.epochMillis + tolerance);
+        assertTrue("晚到正好一个容差仍算响过",
+                HomeworkReminderPlanner.unfired(Collections.singletonList(reminder), firedAt)
+                        .isEmpty());
+
+        firedAt.put(reminder.id(), reminder.epochMillis - tolerance);
+        assertTrue("早到正好一个容差也算响过",
+                HomeworkReminderPlanner.unfired(Collections.singletonList(reminder), firedAt)
+                        .isEmpty());
+
+        firedAt.put(reminder.id(), reminder.epochMillis + tolerance + 1);
+        assertEquals("晚到超过容差就重新排上", 1,
+                HomeworkReminderPlanner.unfired(Collections.singletonList(reminder), firedAt)
+                        .size());
+
+        firedAt.put(reminder.id(), reminder.epochMillis - tolerance - 1);
+        assertEquals("早到超过容差也重新排上", 1,
+                HomeworkReminderPlanner.unfired(Collections.singletonList(reminder), firedAt)
+                        .size());
     }
 }

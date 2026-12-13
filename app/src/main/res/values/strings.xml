@@ -860,6 +860,7 @@
     <string name="study_homework_reminder_switch_desc">自建作业与学习通未提交作业都会提醒，已提交的自动不再提醒</string>
     <string name="study_homework_reminder_lead_title">提醒时间</string>
     <string name="study_homework_reminder_lead_value">截止前 6 / 3 / 1 小时各一次</string>
+    <string name="study_homework_reminder_lead_migrated">原来设置的提前量（%1$d 分钟）已不再生效：现在固定在截止前 6 / 3 / 1 小时各提醒一次。</string>
     <string name="study_homework_reminder_lead_before">截止前 %1$s</string>
     <string name="study_homework_reminder_next_hint">下一个提醒：%1$s（%2$s，%3$s）</string>
     <string name="study_homework_reminder_no_items">没有可提醒的作业：自建作业与学习通未提交的作业都会出现在这里。</string>

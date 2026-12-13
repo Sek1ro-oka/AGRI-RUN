@@ -35,9 +35,19 @@ public final class HomeworkViewState {
         prefs(context).edit().putBoolean(KEY_HIDE_FINISHED, hide).apply();
     }
 
-    /** 已提交（待批阅）与已完成的都算「做完了」；已截止但没交的不算。 */
+    /**
+     * 已提交（待批阅）与已完成的都算「做完了」；已截止但没交的不算。
+     *
+     * <p>这是全应用唯一的「做完了」口径：列表筛选与提醒排期都问它，别再各自写一遍
+     * {@code status == SUBMITTED || status == DONE}。首页「待交作业」是另一个问题
+     * （只数还挂着 PENDING 的），逾期未交在那里也不计入，与这里不冲突。
+     */
     public static boolean isFinished(@NonNull HomeworkItem item) {
-        HomeworkItem.Status status = item.status();
+        return isFinished(item.status());
+    }
+
+    /** 同上，按状态判定；提醒排期只拿到状态时用这个重载。 */
+    public static boolean isFinished(@NonNull HomeworkItem.Status status) {
         return status == HomeworkItem.Status.SUBMITTED || status == HomeworkItem.Status.DONE;
     }
 

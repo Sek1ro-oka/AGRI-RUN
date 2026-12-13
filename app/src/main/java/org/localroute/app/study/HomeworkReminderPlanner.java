@@ -118,8 +118,8 @@ public final class HomeworkReminderPlanner {
                                    @NonNull List<CustomHomework> custom) {
         List<Task> result = new ArrayList<>();
         for (HomeworkItem item : imported) {
-            if (item.status() == HomeworkItem.Status.SUBMITTED
-                    || item.status() == HomeworkItem.Status.DONE) {
+            // 「做完了」的口径只有一处：HomeworkViewState.isFinished，列表筛选与这里共用。
+            if (HomeworkViewState.isFinished(item.status())) {
                 continue;
             }
             if (item.deadlineEpochMillis() <= 0 || item.title().isEmpty()) {

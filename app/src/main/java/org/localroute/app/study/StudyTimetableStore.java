@@ -36,6 +36,11 @@ public final class StudyTimetableStore {
     private static final String KEY_ADJUSTMENTS = "day_adjustments";
     /** 旧版本只保存了每节课分钟数，读取时迁移后删除。 */
     private static final String KEY_LEGACY_PERIOD_MINUTES = "period_minutes";
+    /** 旧版本的全局作业提前量：三档固定提醒后不再读它，由设置页取走后删除。 */
+    private static final String KEY_LEGACY_HOMEWORK_REMINDER_LEAD = "homework_reminder_lead_minutes";
+
+    /** {@link #takeLegacyHomeworkReminderLead} 的「没有旧值」返回值。 */
+    public static final int NO_LEGACY_HOMEWORK_LEAD = -1;
 
     /** 默认按 20 个教学周展示；导入课程超出时自动扩展，可手动调整。 */
     public static final int DEFAULT_TOTAL_WEEKS = 20;
@@ -323,6 +328,24 @@ public final class StudyTimetableStore {
             return left.name().compareTo(right.name());
         });
         return copy;
+    }
+
+    /**
+     * 取走旧版本的全局作业提前量，并把这个键删掉。
+     *
+     * <p>提醒改成固定的「截止前 6 / 3 / 1 小时」之后不再读这个值：留着是没人再看的脏键，
+     * 直接删掉又会让当初调过提前量的用户以为设置凭空消失，所以由设置页取走它、就地提示一次。
+     *
+     * @return 旧值（分钟）；没设置过时返回 {@link #NO_LEGACY_HOMEWORK_LEAD}
+     */
+    public static int takeLegacyHomeworkReminderLead(Context context) {
+        SharedPreferences store = prefs(context);
+        if (!store.contains(KEY_LEGACY_HOMEWORK_REMINDER_LEAD)) {
+            return NO_LEGACY_HOMEWORK_LEAD;
+        }
+        int legacy = store.getInt(KEY_LEGACY_HOMEWORK_REMINDER_LEAD, NO_LEGACY_HOMEWORK_LEAD);
+        store.edit().remove(KEY_LEGACY_HOMEWORK_REMINDER_LEAD).apply();
+        return legacy;
     }
 
     @NonNull

@@ -628,6 +628,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
                 </LinearLayout>
+                <!-- 升级提示：旧版自定义提前量已失效，只在取到旧值时显示一次 -->
+                <TextView
+                    android:id="@+id/textHomeworkReminderLeadMigrated"
+                    style="@style/Text.Unloop.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingBottom="@dimen/space_sm"
+                    android:visibility="gone" />
                 <TextView
                     android:id="@+id/textHomeworkReminderHint"
                     android:layout_width="match_parent"
