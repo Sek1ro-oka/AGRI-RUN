@@ -47,13 +47,25 @@ android {
         manifestPlaceholders = [amapKey: amapKey]
     }
 
+    // minSdk 29 时 AGP 默认只签 v2，产出的包在部分国产 ROM 的安装器里会被判成
+    // 「未签名 / 安装包校验不通过」（那些安装器只读 JAR 签名 META-INF/*.RSA）。
+    // 因此三种方案全部显式打开：v1 给只认老签名的安装器，v2 给 Android 7–8，
+    // v3 给 Android 9+ 的密钥轮换校验。多出的 META-INF 文件只有几 KB。
     signingConfigs {
+        debug {
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
+        }
         if (hasLocalKeystore) {
             release {
                 storeFile rootProject.file(keystoreProperties['storeFile'])
                 storePassword keystoreProperties['storePassword']
                 keyAlias keystoreProperties['keyAlias']
                 keyPassword keystoreProperties['keyPassword']
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
             }
         }
     }

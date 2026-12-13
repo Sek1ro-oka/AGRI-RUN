@@ -31,6 +31,16 @@ android {
         manifestPlaceholders = [amapKey: amapKey]
     }
 
+    // 与主应用一致：minSdk 29 时 AGP 默认只签 v2，部分国产 ROM 的安装器只读 JAR 签名，
+    // 会报「安装包校验不通过」。三种方案全开，代价只有几 KB 的 META-INF。
+    signingConfigs {
+        debug {
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
