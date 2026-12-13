@@ -134,9 +134,9 @@ public final class BackupCatalog {
                             new KeyRef("custom_homework", "items", BackupValues.TYPE_STRING),
                             new KeyRef("custom_homework", "homework_reminder_enabled",
                                     BackupValues.TYPE_BOOLEAN),
-                            // 全局提前量跟着作业走，但它存在课表同一份偏好文件里。
-                            new KeyRef("study_timetable", "homework_reminder_lead_minutes",
-                                    BackupValues.TYPE_INT))),
+                            // 作业页「只看未完成」的开关：与作业同进同出，否则换机后要重设一次。
+                            new KeyRef("custom_homework", "homework_hide_finished",
+                                    BackupValues.TYPE_BOOLEAN))),
             new Section(SECTION_SCHOOL, 1, R.string.backup_kind_school, true, false,
                     Arrays.asList(
                             new KeyRef("study_jw", "school_name", BackupValues.TYPE_STRING),
@@ -185,8 +185,10 @@ public final class BackupCatalog {
     /** 明确不进备份的存储文件，用于文档与自检用例。 */
     @NonNull
     public static List<String> excludedPrefs() {
-        // study_auth 是学习通登录态（cookie/uid），app_update 是下载临时状态。
-        return Arrays.asList("study_auth", "app_update");
+        // study_auth 是学习通登录态（cookie/uid），app_update 是下载临时状态；
+        // homework_reminder_log 记的是「哪台设备在什么时刻响过哪次提醒」，
+        // 换机后应当按新设备重新排期，把旧记录带过去只会让该响的提醒不再响。
+        return Arrays.asList("study_auth", "app_update", "homework_reminder_log");
     }
 
     /** 运行期状态键：恢复后不能假装「上次还在跑」，否则会与真实服务状态打架。 */

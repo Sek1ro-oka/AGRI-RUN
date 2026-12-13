@@ -32,12 +32,15 @@ public final class StudyTimetableStore {
     static final String KEY_SEMESTER_START = "semester_start";
     private static final String KEY_CLASS_REMINDER_ENABLED = "class_reminder_enabled";
     private static final String KEY_CLASS_REMINDER_LEAD = "class_reminder_lead_minutes";
-    /** 作业截止提醒的提前量：全局一条，和课前提醒同样处理。 */
-    private static final String KEY_HOMEWORK_REMINDER_LEAD = "homework_reminder_lead_minutes";
     /** 调课、停课、补课：按日期生效的例外清单。 */
     private static final String KEY_ADJUSTMENTS = "day_adjustments";
     /** 旧版本只保存了每节课分钟数，读取时迁移后删除。 */
     private static final String KEY_LEGACY_PERIOD_MINUTES = "period_minutes";
+    /** 旧版本的全局作业提前量：三档固定提醒后不再读它，由设置页取走后删除。 */
+    private static final String KEY_LEGACY_HOMEWORK_REMINDER_LEAD = "homework_reminder_lead_minutes";
+
+    /** {@link #takeLegacyHomeworkReminderLead} 的「没有旧值」返回值。 */
+    public static final int NO_LEGACY_HOMEWORK_LEAD = -1;
 
     /** 默认按 20 个教学周展示；导入课程超出时自动扩展，可手动调整。 */
     public static final int DEFAULT_TOTAL_WEEKS = 20;
@@ -237,20 +240,6 @@ public final class StudyTimetableStore {
                 .apply();
     }
 
-    /** 作业截止提醒的全局提前分钟数，与课前提醒同样收进合法范围。 */
-    public static int loadHomeworkReminderLeadMinutes(Context context) {
-        return HomeworkReminderPlanner.clampLead(prefs(context)
-                .getInt(KEY_HOMEWORK_REMINDER_LEAD,
-                        HomeworkReminderPlanner.DEFAULT_LEAD_MINUTES));
-    }
-
-    /** 改提前量后必须重排闹钟，否则已安排的提醒点仍按旧值触发。 */
-    public static void saveHomeworkReminderLeadMinutes(Context context, int minutes) {
-        prefs(context).edit()
-                .putInt(KEY_HOMEWORK_REMINDER_LEAD, HomeworkReminderPlanner.clampLead(minutes))
-                .apply();
-    }
-
     @NonNull
     public static StudySchedule loadSchedule(Context context) {
         return loadSchedule(context, loadSeason(context));
@@ -339,6 +328,24 @@ public final class StudyTimetableStore {
             return left.name().compareTo(right.name());
         });
         return copy;
+    }
+
+    /**
+     * 取走旧版本的全局作业提前量，并把这个键删掉。
+     *
+     * <p>提醒改成固定的「截止前 6 / 3 / 1 小时」之后不再读这个值：留着是没人再看的脏键，
+     * 直接删掉又会让当初调过提前量的用户以为设置凭空消失，所以由设置页取走它、就地提示一次。
+     *
+     * @return 旧值（分钟）；没设置过时返回 {@link #NO_LEGACY_HOMEWORK_LEAD}
+     */
+    public static int takeLegacyHomeworkReminderLead(Context context) {
+        SharedPreferences store = prefs(context);
+        if (!store.contains(KEY_LEGACY_HOMEWORK_REMINDER_LEAD)) {
+            return NO_LEGACY_HOMEWORK_LEAD;
+        }
+        int legacy = store.getInt(KEY_LEGACY_HOMEWORK_REMINDER_LEAD, NO_LEGACY_HOMEWORK_LEAD);
+        store.edit().remove(KEY_LEGACY_HOMEWORK_REMINDER_LEAD).apply();
+        return legacy;
     }
 
     @NonNull
