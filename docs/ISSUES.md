@@ -1,4 +1,4 @@
-# 本地 Issue 清单
+﻿# 本地 Issue 清单
 
 本项目为单人开发；2026-10-27 起代码镜像到 <https://github.com/Sek1ro-oka/AGRI-RUN>（公开仓库，私钥、`local.properties` 与高德 Key 均不入库）。历史 Issue 记录在本文件；2026-11-16 起按用户要求将本轮产品体验问题同步到上游 GitHub Issues。
 每条 Issue 记录编号、初始状态、解决方式与验证证据。状态只写“已关闭/未关闭”，不写没有证据的“已验证”。
@@ -1094,3 +1094,22 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；`TimetableWidgetWidePlanTest` 11 例在列）；`:app:lintDebug` 0 errors / 270 warnings（与 main 基线持平：新增代码的 InflateParams 已就地注明、CutPasteId 已缓存、UselessParent 已就地忽略）；`:app:assembleDebug` BUILD SUCCESSFUL。
 - **模拟器实测（Android 15，1080×2340 @440）**：`TimetableWidgetWideRenderTest` 10 例全过（真实渲染断言文字、卡片边界、深浅色与字体缩放）。
 - **未验证**：真机桌面（HyperOS 的组件缩放/圆角裁剪观感）。
+
+## 2026-12-13 安装包在部分 ROM 上被判「未签名 / 校验不通过」
+
+需求来源：用户反馈（2026-12-13）「每次安装显示无签名」；PR #165 评审亦要求一并解决。
+
+原因：`minSdk 29` 时 AGP 8.9.2 默认只签 APK Signature Scheme v2。v2 块不在 ZIP 目录里，部分国产 ROM 的安装器只读 JAR 签名（`META-INF/*.RSA`），因此把只带 v2 的包判成未签名。已发布的 v0.14.6 正式包与本地 debug 包实测都是 `v1 false / v2 true / v3 false`。
+
+改动：
+
+| 位置 | 改动 |
+| --- | --- |
+| `app/build.gradle`、`location-probe/build.gradle` | `signingConfigs` 对 debug（以及配置了 keystore 时的 release）显式 `enableV1Signing/enableV2Signing/enableV3Signing true`，三种方案同时写进包；代价是多几 KB `META-INF` |
+| `docs/BUILD.md` | 新增「签名方案：v1 / v2 / v3 全开」一节：说明原因，并强调验证必须带 `--min-sdk-version 21`，否则 apksigner 只检查该 minSdk 真正需要的方案，会显示 `v1/v2 false` 而误判 |
+
+验证（分口径）：
+
+- **自动化/构建（本机）**：`:app:assembleDebug`、`:app:assembleRelease`（临时 keystore 试签，验证后删除）、`:location-probe:assembleDebug` 均成功；`apksigner verify -v --min-sdk-version 21` 对三个产物都报 `v1 true / v2 true / v3 true`。对照：不带该参数时（minSdk 29）只报 v3 true。
+- **真机（OPPO PJF110，Android 15）**：v1+v2+v3 的 debug 包 `adb install -r` 覆盖安装成功，应用正常启动。
+- **未验证**：在具体报过「校验不通过」的 ROM 上重装确认（本机只有这台 OPPO，adb 安装本来就不受 v1 影响）；正式包发布后的覆盖升级。
