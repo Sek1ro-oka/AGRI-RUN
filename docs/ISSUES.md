@@ -1,4 +1,4 @@
-# 本地 Issue 清单
+﻿# 本地 Issue 清单
 
 本项目为单人开发；2026-10-27 起代码镜像到 <https://github.com/Sek1ro-oka/AGRI-RUN>（公开仓库，私钥、`local.properties` 与高德 Key 均不入库）。历史 Issue 记录在本文件；2026-11-16 起按用户要求将本轮产品体验问题同步到上游 GitHub Issues。
 每条 Issue 记录编号、初始状态、解决方式与验证证据。状态只写“已关闭/未关闭”，不写没有证据的“已验证”。
@@ -1134,6 +1134,7 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 验证（分口径）：
 
 - **自动化（本机，基于 main `0d9dc8f`）**：`:app:testDebugUnitTest` 777 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 941 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；`HomeworkReminderPlannerTest` 21 例全过）；`:app:assembleDebug` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与上一节持平）。
+- **真机（OPPO PJF110，Android 15，`org.localroute.app.debug`，2026-12-13）**：用 `run-as` 往 `shared_prefs/study_timetable.xml` 注入 `homework_reminder_lead_minutes=30`，进「学习通与课表设置」：提醒行下出现「原来设置的提前量（30 分钟）已不再生效：现在固定在截止前 6 / 3 / 1 小时各提醒一次。」，同时该键已从 prefs 消失；退出再进同一页，提示不再出现（一次性）。
 - **未验证**：真机与模拟器的通知时序（需要真的等到提醒点，或改系统时间观察 6／3／1 小时三次通知与「交完后不再提醒」）。
 
 ## 2026-12-09 作业页「只看未完成」筛选（Issue #164 另一部分）
