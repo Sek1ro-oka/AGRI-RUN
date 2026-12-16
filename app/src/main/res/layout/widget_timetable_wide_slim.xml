@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 下一个有课日的摘要条：单行「开始时间 + 课名 + 教室」。
+     外层 FrameLayout 只用来承接行间距（背景在内层，padding 不能落在带背景的视图上）。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widgetWideSlimFrame"
+    tools:ignore="UselessParent"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:id="@+id/widgetWideSlim"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="@dimen/widget_wide_slim_height"
+        android:background="@drawable/bg_widget_wide_slim"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_xl">
+
+        <TextView
+            android:id="@+id/widgetWideSlimStart"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false" android:fallbackLineSpacing="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_wide_text"
+            android:textSize="@dimen/widget_wide_slim_start_text"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widgetWideSlimName"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_md"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:includeFontPadding="false" android:fallbackLineSpacing="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_wide_text"
+            android:textSize="@dimen/widget_wide_slim_name_text"
+            android:textFontWeight="600" />
+
+        <TextView
+            android:id="@+id/widgetWideSlimPlace"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_sm"
+            android:maxWidth="@dimen/widget_wide_slim_place_width"
+            android:ellipsize="end"
+            android:includeFontPadding="false" android:fallbackLineSpacing="false"
+            android:maxLines="1"
+            android:textColor="@color/widget_wide_muted"
+            android:textSize="@dimen/widget_wide_place_text" />
+    </LinearLayout>
+</FrameLayout>

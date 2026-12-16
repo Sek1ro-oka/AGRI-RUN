@@ -997,9 +997,9 @@
     <!-- 小组件选择器里的名称与说明。 -->
     <string name="widget_choose_title">添加课表小组件</string>
     <string name="widget_choose_today">课程表 · 2×2</string>
-    <string name="widget_choose_wide">课程表 · 4×2/4×3</string>
-    <string name="widget_timetable_wide_label">课程表 4×2/4×3</string>
-    <string name="widget_timetable_wide_description">今天的剩余课程 + 下一个有课日；按空间自适应，4×2/4×3</string>
+    <string name="widget_choose_wide">课程表 · 4×2</string>
+    <string name="widget_timetable_wide_label">课程表 4×2</string>
+    <string name="widget_timetable_wide_description">今天的剩余课程 + 下一个有课日；固定 4×2</string>
     <string name="widget_timetable_preview_date">12月1日</string>
     <string name="widget_timetable_preview_date_long">12月1日</string>
     <string name="widget_timetable_preview_meta">周二 · 第13周</string>
@@ -1028,8 +1028,9 @@
     <string name="widget_timetable_wide_import_title">还没有课表</string>
     <string name="widget_timetable_wide_import_help">点按导入或手动添加</string>
     <string name="widget_timetable_wide_week">第%1$d周</string>
+    <string name="widget_timetable_wide_day_total">共 %1$d 节</string>
     <string name="app_settings_widget_title">桌面课表小组件</string>
-    <string name="app_settings_widget_subtitle">课程表 2×2 或 4×2/4×3，任选一种</string>
+    <string name="app_settings_widget_subtitle">课程表 2×2 或 4×2，任选一种</string>
     <string name="widget_pin_success">小组件已添加</string>
     <string name="widget_pin_guide_title">添加课表小组件</string>
     <string name="widget_pin_guide_message">已尝试添加「%1$s」。小米/红米桌面通常不弹确认框，可能直接把小组件放到当前或新的一页。\n\n如果桌面没有出现：先左右滑一下看看；仍没有，请长按桌面空白处 → 「添加小部件」 → 选择「%1$s」。若系统提示没有权限，请在应用权限里允许「桌面快捷方式」。</string>
