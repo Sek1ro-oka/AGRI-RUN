@@ -39,13 +39,15 @@ import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-/** 使用真正的 RemoteViews 检查课程状态、跨天分组、主题与文字边界，并导出预览。 */
+/** 使用真正的 RemoteViews 检查课程状态、摘要条、主题与文字边界，并导出预览。 */
 @RunWith(AndroidJUnit4.class)
 public class TimetableWidgetWideRenderTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 10);
     private static final String LONG_NAME = "移动互联网应用开发技术与计算机系统综合实践课程设计";
+    private static final String LONG_PLACE = "实验教学中心计算机综合实验室学10楼211";
     private Context context;
     private Map<String, ?> saved;
 
@@ -75,7 +77,7 @@ public class TimetableWidgetWideRenderTest {
     @Test
     public void rendersReferenceDesignsAt360Width() throws Exception {
         seedTodayAndTomorrow();
-        View today = render("reference-today", false, 360, 180, 9 * 60, 1f);
+        View today = render("reference-today", false, 360, 174, 9 * 60, 1f);
         assertEquals(2, rows(group(today, 0)).getChildCount());
         float density = today.getResources().getDisplayMetrics().density;
         assertEquals(Math.round(16 * density), today.getPaddingLeft());
@@ -83,12 +85,16 @@ public class TimetableWidgetWideRenderTest {
                 .findViewById(R.id.widgetWideRowCard).getHeight());
         assertTrue(((TextView) today.findViewById(R.id.widgetWideDate))
                 .getTypeface().getWeight() >= 700);
-        View cross = render("reference-cross", false, 360, 180, 12 * 60, 1f);
+        // 中午：今日还剩 1 节，明日只以摘要条补充，第 1 节不画整行。
+        View cross = render("reference-cross", false, 360, 174, 12 * 60, 1f);
         assertEquals(2, groups(cross).getChildCount());
         assertRow(group(cross, 0), 0, "微机系统与接口技术 A", true, "下一节");
-        assertRow(group(cross, 1), 0, "操作系统 A", false, null);
-        View dark = render("reference-dark", true, 360, 244, 12 * 60, 1f);
-        assertEquals(2, rows(group(dark, 1)).getChildCount());
+        assertText(group(cross, 1), R.id.widgetWideGroupTitle, "明日课程 · 共 2 节");
+        assertEquals(View.VISIBLE,
+                group(cross, 1).findViewById(R.id.widgetWideGroupHeader).getVisibility());
+        assertSlim(group(cross, 1), 0, "操作系统 A", "09:50", "教3楼302");
+        assertEquals(1, rows(group(cross, 1)).getChildCount());
+        assertNull(rows(group(cross, 1)).getChildAt(0).findViewById(R.id.widgetWideRowCard));
     }
 
     @Test
@@ -106,23 +112,68 @@ public class TimetableWidgetWideRenderTest {
                 assertRow(today, 1, "微机系统与接口技术 A", false, null);
                 assertText(rows(today).getChildAt(0), R.id.widgetWideRowTime, "09:50");
                 assertText(rows(today).getChildAt(0), R.id.widgetWideRowEnd, "11:25");
+                assertEquals(1, groups(view).getChildCount());
             }
         }
     }
 
     @Test
-    public void spareSpaceAddsNextClassDayAsSeparateNeutralGroup() throws Exception {
+    public void nextDayUsesFullRowThenSlimRowsWhenTodayFinished() throws Exception {
         seedTodayAndTomorrow();
         for (boolean dark : new boolean[] {false, true}) {
-            View view = render("cross-day", dark, 330, 190, 12 * 60, 1f);
-            assertText(view, R.id.widgetWideStatus, "剩余 1 节");
-            assertEquals(2, groups(view).getChildCount());
-            assertRow(group(view, 0), 0, "微机系统与接口技术 A", true, "下一节");
-            assertText(group(view, 1), R.id.widgetWideGroupTitle, "明日课程");
-            assertText(group(view, 1), R.id.widgetWideGroupDate, "12月11日 · 周五");
-            assertRow(group(view, 1), 0, "操作系统 A", false, null);
-            render("cross-day-compact", dark, 330, 150, 12 * 60, 1f);
+            for (int[] size : new int[][] {{330, 150}, {360, 174}}) {
+                View view = render("finished-" + size[1], dark, size[0], size[1], 20 * 60, 1f);
+                assertText(view, R.id.widgetWideStatus, "今日已结束");
+                assertEquals(1, groups(view).getChildCount());
+                ViewGroup group = group(view, 0);
+                assertText(group, R.id.widgetWideGroupTitle, "明日课程");
+                assertText(group, R.id.widgetWideGroupDate, "12月11日 · 周五");
+                assertEquals(2, rows(group).getChildCount());
+                assertRow(group, 0, "操作系统 A", false, null);
+                assertNotNull(rows(group).getChildAt(0).findViewById(R.id.widgetWideRowCard));
+                assertSlim(group, 1, "移动互联网应用开发技术", "15:20", "学10楼309");
+            }
         }
+    }
+
+    @Test
+    public void todayUnfinishedShowsTomorrowOnlyAsSlimRows() throws Exception {
+        seedTodayAndTomorrow();
+        // 360×174：今日 1 行 + 明日 1 条摘要（放不下的那节只体现在「共 N 节」里）。
+        View normal = render("cross-slim", false, 360, 174, 12 * 60, 1f);
+        assertEquals(2, groups(normal).getChildCount());
+        assertText(normal, R.id.widgetWideStatus, "剩余 1 节");
+        assertRow(group(normal, 0), 0, "微机系统与接口技术 A", true, "下一节");
+        assertText(group(normal, 1), R.id.widgetWideGroupTitle, "明日课程 · 共 2 节");
+        assertSlim(group(normal, 1), 0, "操作系统 A", "09:50", "教3楼302");
+        assertEquals(1, rows(group(normal, 1)).getChildCount());
+        assertNull(rows(group(normal, 1)).getChildAt(0).findViewById(R.id.widgetWideRowCard));
+        // 360×220：空间够两条摘要条，全部显示、标题不加后缀；今日未结束仍不出现整行。
+        View roomy = render("cross-roomy", false, 360, 220, 12 * 60, 1f);
+        assertEquals(2, groups(roomy).getChildCount());
+        assertText(group(roomy, 1), R.id.widgetWideGroupTitle, "明日课程");
+        assertEquals(2, rows(group(roomy, 1)).getChildCount());
+        assertSlim(group(roomy, 1), 0, "操作系统 A", "09:50", "教3楼302");
+        assertSlim(group(roomy, 1), 1, "移动互联网应用开发技术", "15:20", "学10楼309");
+        assertNull(rows(group(roomy, 1)).getChildAt(0).findViewById(R.id.widgetWideRowCard));
+        // 极小尺寸：摘要条也放不下 → 明日整组隐藏，只留今日。
+        View tight = render("cross-tight", false, 330, 140, 12 * 60, 1f);
+        assertEquals(1, groups(tight).getChildCount());
+        assertText(tight, R.id.widgetWideStatus, "剩余 1 节");
+    }
+
+    @Test
+    public void finishedTodayFallsBackToSlimRowsWhenFullRowDoesNotFit() throws Exception {
+        seedTodayAndTomorrow();
+        // 330×100：整行放不下（19+48>56），但一条摘要条放得下（19+6+26<=56）→ 第 1 节起降级为摘要条。
+        View view = render("finished-slim-fallback", false, 330, 100, 20 * 60, 1f);
+        assertText(view, R.id.widgetWideStatus, "今日已结束");
+        assertEquals(1, groups(view).getChildCount());
+        ViewGroup group = group(view, 0);
+        assertText(group, R.id.widgetWideGroupTitle, "明日课程 · 共 2 节");
+        assertEquals(1, rows(group).getChildCount());
+        assertNull(rows(group).getChildAt(0).findViewById(R.id.widgetWideRowCard));
+        assertSlim(group, 0, "操作系统 A", "09:50", "教3楼302");
     }
 
     @Test
@@ -133,10 +184,13 @@ public class TimetableWidgetWideRenderTest {
             assertText(view, R.id.widgetWideStatus, "剩余 2 节");
             assertRow(group(view, 0), 0, "计算机组成原理 C", false, "正在上课");
             assertRow(group(view, 0), 1, "微机系统与接口技术 A", true, "下一节");
-            // 最后一节正在上时没有下一节，未来课程也不获得高亮。
+            // 最后一节正在上：今日 1 行 + 明日摘要条，未来课也不获得高亮。
             view = render("last-ongoing", dark, 330, 190, 14 * 60, 1f);
+            assertText(view, R.id.widgetWideStatus, "剩余 1 节");
             assertRow(group(view, 0), 0, "微机系统与接口技术 A", false, "正在上课");
-            assertRow(group(view, 1), 0, "操作系统 A", false, null);
+            assertText(group(view, 1), R.id.widgetWideGroupTitle, "明日课程 · 共 2 节");
+            assertSlim(group(view, 1), 0, "操作系统 A", "09:50", "教3楼302");
+            assertNull(rows(group(view, 1)).getChildAt(0).findViewById(R.id.widgetWideRowCard));
         }
     }
 
@@ -159,15 +213,31 @@ public class TimetableWidgetWideRenderTest {
     }
 
     @Test
-    public void finishedTodayShowsNextDayAndDistinctStatus() throws Exception {
-        seedTodayAndTomorrow();
-        for (boolean dark : new boolean[] {false, true}) {
-            View view = render("finished", dark, 330, 150, 20 * 60, 1f);
-            assertText(view, R.id.widgetWideStatus, "今日已结束");
-            assertEquals(1, groups(view).getChildCount());
-            assertText(group(view, 0), R.id.widgetWideGroupTitle, "明日课程");
-            assertRow(group(view, 0), 0, "操作系统 A", false, null);
+    public void overflowShowsTotalBesideGroupTitle() throws Exception {
+        List<TimetableCourse> courses = new ArrayList<>();
+        courses.add(course("计算机组成原理 C", "教5楼301", TODAY, 3, 4));
+        String[] names = {"算法设计", "操作系统 A", "计算机网络", "移动互联网应用开发技术", "大学英语"};
+        int[][] spans = {{1, 2}, {3, 4}, {5, 6}, {8, 9}, {10, 11}};
+        String[] places = {"教1楼101", "教3楼302", "学10楼311", "学10楼309", "教5楼201"};
+        for (int i = 0; i < names.length; i++) {
+            courses.add(course(names[i], places[i], TODAY.plusDays(1),
+                    spans[i][0], spans[i][1]));
         }
+        seed(courses);
+        View compact = render("overflow-150", false, 330, 150, 20 * 60, 1f);
+        assertText(compact, R.id.widgetWideStatus, "今日已结束");
+        assertText(group(compact, 0), R.id.widgetWideGroupTitle, "明日课程 · 共 5 节");
+        assertEquals("明日课程，后面还有 3 节",
+                group(compact, 0).findViewById(R.id.widgetWideGroupTitle).getContentDescription());
+        assertEquals(2, rows(group(compact, 0)).getChildCount());
+        assertRow(group(compact, 0), 0, "算法设计", false, null);
+        assertSlim(group(compact, 0), 1, "操作系统 A", "09:50", "教3楼302");
+        View taller = render("overflow-230", false, 360, 230, 20 * 60, 1f);
+        assertText(group(taller, 0), R.id.widgetWideGroupTitle, "明日课程 · 共 5 节");
+        assertEquals(4, rows(group(taller, 0)).getChildCount());
+        assertSlim(group(taller, 0), 1, "操作系统 A", "09:50", "教3楼302");
+        assertSlim(group(taller, 0), 2, "计算机网络", "11:30", "学10楼311");
+        assertSlim(group(taller, 0), 3, "移动互联网应用开发技术", "15:20", "学10楼309");
     }
 
     @Test
@@ -210,10 +280,9 @@ public class TimetableWidgetWideRenderTest {
     @Test
     public void longNamesNarrowGridAndLargeFontsStayWithinBounds() throws Exception {
         List<TimetableCourse> courses = new ArrayList<>();
-        courses.add(course(LONG_NAME, "实验教学中心计算机综合实验室学10楼211",
-                TODAY, 3, 4));
+        courses.add(course(LONG_NAME, LONG_PLACE, TODAY, 3, 4));
         courses.add(course("微机系统与接口技术 A", "", TODAY, 6, 7));
-        courses.add(course(LONG_NAME, "教5楼301", TODAY.plusDays(1), 3, 4));
+        courses.add(course(LONG_NAME, LONG_PLACE, TODAY.plusDays(1), 3, 4));
         seed(courses);
         for (boolean dark : new boolean[] {false, true}) {
             render("long-narrow", dark, 250, 140, 9 * 60, 1f);
@@ -223,6 +292,7 @@ public class TimetableWidgetWideRenderTest {
             View view = render("long-roomy", dark, 420, 270, 9 * 60, 1.3f);
             assertEquals(2, groups(view).getChildCount());
             assertText(rows(group(view, 0)).getChildAt(0), R.id.widgetWideRowName, LONG_NAME);
+            assertText(rows(group(view, 1)).getChildAt(0), R.id.widgetWideSlimName, LONG_NAME);
         }
     }
 
@@ -289,7 +359,9 @@ public class TimetableWidgetWideRenderTest {
                         text.getLayout().getHeight() <= text.getHeight()
                                 - text.getPaddingTop() - text.getPaddingBottom());
                 if (text.getId() != R.id.widgetWideRowName
-                        && text.getId() != R.id.widgetWideRowPlace) {
+                        && text.getId() != R.id.widgetWideRowPlace
+                        && text.getId() != R.id.widgetWideSlimName
+                        && text.getId() != R.id.widgetWideSlimPlace) {
                     for (int line = 0; line < text.getLineCount(); line++) {
                         assertEquals("text truncated: " + text.getText(), 0,
                                 text.getLayout().getEllipsisCount(line));
@@ -347,6 +419,18 @@ public class TimetableWidgetWideRenderTest {
         assertTrue(timeRect.right < titleRect.left);
         TextView place = row.findViewById(R.id.widgetWideRowPlace);
         if (badge != null) assertTrue(bounds(row, place).right <= bounds(row, badgeView).left);
+    }
+
+    private static void assertSlim(View group, int index, String name, String start, String place) {
+        View frame = rows(group).getChildAt(index);
+        View inner = frame.findViewById(R.id.widgetWideSlim);
+        assertNotNull(inner);
+        assertTrue("slim row shorter than 26dp",
+                inner.getHeight() >= Math.round(26
+                        * inner.getResources().getDisplayMetrics().density));
+        assertText(frame, R.id.widgetWideSlimStart, start);
+        assertText(frame, R.id.widgetWideSlimName, name);
+        assertText(frame, R.id.widgetWideSlimPlace, place);
     }
 
     private static void assertEmpty(View view, String text) {

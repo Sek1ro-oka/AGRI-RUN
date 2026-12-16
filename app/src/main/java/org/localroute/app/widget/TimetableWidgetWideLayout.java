@@ -18,10 +18,16 @@ final class TimetableWidgetWideLayout {
     final boolean stackedHeader;
     final int statusWidth;
     final int todayRows;
-    final int nextRows;
+    /** 下一个有课日的第 1 节是否用整行卡片；false 时从第 1 节起全部是摘要条（降级）。 */
+    final boolean nextFull;
+    /** 下一个有课日显示几条摘要条。 */
+    final int nextSlim;
     final int rowHeight;
     final int rowGap;
     final int groupGap;
+    final int slimHeight;
+    final int slimFirstGap;
+    final int slimGap;
     final int timeWidth;
     final int nameLines;
     final int horizontalPadding;
@@ -38,11 +44,10 @@ final class TimetableWidgetWideLayout {
         boolean compactBounds = widthDp < 300 || heightDp < 170;
         horizontalPadding = res.getDimensionPixelSize(
                 compactBounds ? R.dimen.space_xl : R.dimen.space_3xl);
-        verticalPadding = res.getDimensionPixelSize(
-                compactBounds ? R.dimen.space_md : R.dimen.space_3xl);
+        verticalPadding = res.getDimensionPixelSize(compactBounds ? R.dimen.space_md
+                : heightDp < 200 ? R.dimen.space_xl : R.dimen.space_3xl);
         int chosenGap = res.getDimensionPixelSize(
                 compactBounds ? R.dimen.space_hair : R.dimen.space_xs);
-        int chosenBottom = verticalPadding;
         LayoutInflater inflater = LayoutInflater.from(context);
         View header = inflater.inflate(R.layout.widget_timetable_wide_header, null);
         TextView dateView = header.findViewById(R.id.widgetWideDate);
@@ -110,60 +115,80 @@ final class TimetableWidgetWideLayout {
             minRowHeight = Math.max(minRowHeight, measuredHeight(row, contentWidth));
         }
 
+        View slim = inflater.inflate(R.layout.widget_timetable_wide_slim, null);
+        TextView slimStart = slim.findViewById(R.id.widgetWideSlimStart);
+        TextView slimName = slim.findViewById(R.id.widgetWideSlimName);
+        TextView slimPlace = slim.findViewById(R.id.widgetWideSlimPlace);
+        int minSlimHeight = 0;
+        if (plan.nextDay() != null) {
+            for (TimetableWidgetWidePlan.Slot slot : plan.nextDay().slots()) {
+                slimStart.setText(slot.startLabel());
+                slimName.setText(slot.course().name().isEmpty()
+                        ? context.getString(R.string.widget_timetable_unnamed_course)
+                        : slot.course().name());
+                slimPlace.setText(slot.course().location());
+                minSlimHeight = Math.max(minSlimHeight, measuredHeight(slim, contentWidth));
+            }
+        }
+        slimHeight = Math.max(minSlimHeight,
+                res.getDimensionPixelSize(R.dimen.widget_wide_slim_height));
+
         View group = inflater.inflate(R.layout.widget_timetable_wide_group, null);
         ((TextView) group.findViewById(R.id.widgetWideGroupTitle)).setText(
                 context.getString(R.string.widget_timetable_today_title));
         int groupHeight = measuredHeight(group, contentWidth);
         rowGap = res.getDimensionPixelSize(R.dimen.space_md);
         groupGap = res.getDimensionPixelSize(R.dimen.space_md);
+        slimFirstGap = res.getDimensionPixelSize(R.dimen.space_sm);
+        slimGap = res.getDimensionPixelSize(R.dimen.space_xs);
         int baseHeight = Math.max(minRowHeight, res.getDimensionPixelSize(nameLines == 2
                 ? R.dimen.widget_wide_row_compact_height : compactBounds
                 ? R.dimen.widget_wide_short_row_height : R.dimen.widget_wide_row_height));
         int limit = TimetableWidgetWidePlan.maxRows(heightDp);
         int todayCount = Math.min(limit, plan.todayUpcoming().size());
-        while (todayCount > 1 && required(todayCount, 0, baseHeight, groupHeight) > available) {
+        while (todayCount > 1 && todayCost(todayCount, baseHeight) > available) {
             todayCount--;
         }
-        int nextCount = 0;
+        int fullCount = 0;
+        int slimCount = 0;
         if (plan.nextDay() != null) {
-            int nextLimit = Math.min(limit, plan.nextDay().slots().size());
-            while (nextCount < nextLimit
-                    && required(todayCount, nextCount + 1, baseHeight, groupHeight) <= available) {
-                nextCount++;
+            int total = plan.nextDay().slots().size();
+            if (todayCount == 0 && groupHeight + baseHeight <= available) {
+                // 今天已结束/无课：明日第 1 节用整行卡片，后面的用摘要条。
+                fullCount = 1;
+                int used = groupHeight + baseHeight;
+                while (fullCount + slimCount < total) {
+                    int gap = slimCount == 0 ? slimFirstGap : slimGap;
+                    if (used + gap + slimHeight > available) {
+                        break;
+                    }
+                    used += gap + slimHeight;
+                    slimCount++;
+                }
+            } else {
+                // 今天还有课，或整行放不下：明日只排摘要条（第 1 节起降级），接在今日组之后。
+                int used = (todayCount > 0 ? todayCost(todayCount, baseHeight) + groupGap : 0)
+                        + groupHeight;
+                while (fullCount + slimCount < total) {
+                    int gap = slimCount == 0 ? slimFirstGap : slimGap;
+                    if (used + gap + slimHeight > available) {
+                        break;
+                    }
+                    used += gap + slimHeight;
+                    slimCount++;
+                }
             }
-            // 参考图的跨天卡片约 50dp；只在能增加未来课程预览时使用这一档。
-            int previewHeight = Math.max(minRowHeight, Math.min(baseHeight,
-                    res.getDimensionPixelSize(R.dimen.widget_wide_preview_row_height)));
-            int previewGap = heightDp < 200 ? 0
-                    : res.getDimensionPixelSize(R.dimen.space_hair);
-            int previewBottom = heightDp < 184 ? Math.min(chosenBottom,
-                    res.getDimensionPixelSize(R.dimen.space_xl)) : chosenBottom;
-            int previewCount = nextCount;
-            while (previewCount < nextLimit && required(todayCount, previewCount + 1,
-                    previewHeight, groupHeight) <= available + chosenGap - previewGap
-                    + chosenBottom - previewBottom) {
-                previewCount++;
-            }
-            if (previewCount > nextCount) {
-                baseHeight = previewHeight;
-                nextCount = previewCount;
-                chosenGap = previewGap;
-                chosenBottom = previewBottom;
-            }
-            if (todayCount == 0 && nextCount == 0) nextCount = 1;
         }
         todayRows = todayCount;
-        nextRows = nextCount;
+        nextFull = fullCount == 1;
+        nextSlim = slimCount;
         rowHeight = baseHeight;
         headerGap = chosenGap;
-        bottomPadding = chosenBottom;
+        bottomPadding = verticalPadding;
     }
 
-    private int required(int today, int next, int rowHeight, int groupHeight) {
-        int groups = (today > 0 ? 1 : 0) + (next > 0 ? 1 : 0);
-        int rows = today + next;
-        return (next > 0 ? groupHeight : 0) + Math.max(0, groups - 1) * groupGap
-                + Math.max(0, rows - groups) * rowGap + rows * rowHeight;
+    private int todayCost(int rows, int height) {
+        return rows * height + (rows - 1) * rowGap;
     }
 
     private static int measuredHeight(View view, int width) {
