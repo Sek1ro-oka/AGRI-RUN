@@ -1094,3 +1094,22 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总；`TimetableWidgetWidePlanTest` 11 例在列）；`:app:lintDebug` 0 errors / 270 warnings（与 main 基线持平：新增代码的 InflateParams 已就地注明、CutPasteId 已缓存、UselessParent 已就地忽略）；`:app:assembleDebug` BUILD SUCCESSFUL。
 - **模拟器实测（Android 15，1080×2340 @440）**：`TimetableWidgetWideRenderTest` 10 例全过（真实渲染断言文字、卡片边界、深浅色与字体缩放）。
 - **未验证**：真机桌面（HyperOS 的组件缩放/圆角裁剪观感）。
+
+## 2026-12-11 宽版课程表组件：明日摘要条与固定 4×2
+
+需求来源：0.14.6 真机反馈——4×2 只排得下 1 行明日课，看不出当日共几节。用户选定「版本 B：主课完整卡片 + 摘要条」，并确认：去掉「还有 M 节」后缀只留「共 N 节」；整个移除 4×3 只保留 4×2；摘要条压到 26dp；今日未结束仍允许以摘要条补充明日（整行不可）；今日溢出维持不另加提示。
+
+| 位置 | 内容 |
+| --- | --- |
+| `widget/TimetableWidgetWideLayout` | 垂直内边距：高度 <200dp 时 16→12dp（`space_xl`）；新增摘要条高度测量（26dp 下限，按字体缩放自适应）；容量：今日优先，下一个有课日——今日已结束/无课且整行放得下 = 整行 + 摘要条，否则（今日还有课或整行放不下）从第 1 节起全部摘要条；移除旧的 50dp 预览行压缩与「至少塞 1 行」兜底（放不下走空态）；字段 nextRows → nextFull + nextSlim |
+| `widget/TimetableWidgetWideProvider` | 新增 `slimViews`/`nextGroupViews`：摘要条「开始时间 + 课名 + 教室」；溢出标题后缀改为「· 共 N 节」（不显示「还有 M 节」，无障碍描述保留「后面还有 N 节」）；今日组逻辑不变 |
+| 资源 | 新增 `widget_timetable_wide_slim.xml`、`bg_widget_wide_slim.xml`；`widget_dimens.xml` 新增 slim_height 26dp / slim_radius 10dp / slim_start_text 13sp / slim_name_text 12sp / slim_place_width 96dp，删 `widget_wide_preview_row_height`；strings 新增 `widget_timetable_wide_day_total`「共 %1$d 节」，4 条带 4×3 的文案改 4×2；`timetable_wide_widget_info.xml` resizeMode none 并去 maxHeight；README 同步 |
+| 测试 | 重写 `TimetableWidgetWideRenderTest`（12 例）：360×174 参考稿、今日卡片深浅/两高度、今日结束=整行+摘要条、今日结束整行放不下=降级摘要条、今日未完=只摘要条（全部显示/放不下隐藏）、正在上课、明日/周X、溢出只显示「共 N 节」且无障碍描述保留「后面还有 N 节」、摘要条高度下限、空态、未导入、长名称/窄网格/130% 字体、头部稳定与今日溢出 |
+
+已知取舍：① 摘要条只显示开始时间、课名、教室（省略结束时间与徽标），26dp 高、10dp 圆角，行间距由无背景的外层 FrameLayout 承接（避免间距画进卡片背景）；② 今日还有课（未结束）时明日只以摘要条补充（整行仍不出现）；③ 摘要条接在今日行下方时，组间距 8dp、分组标题沿用「明日课程」；④ 仅当有隐藏节数时标题才显示「共 N 节」，全部显示无后缀；⑤ 4×3 移除：widget 声明固定 4×2（resizeMode none），容量仍按宿主真实高度自适应，大屏不溢出；⑥ 放不下任何行时回落空态，不再强制塞一行；⑦ 高度 <200dp 时垂直内边距 16→12dp，所有 4×2 画面（含今日两行）都略紧。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总）；`:app:assembleDebug`、`:app:assembleDebugAndroidTest` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与 main 基线持平）；`git diff --check` 通过。
+- **模拟器实测（Android 15）**：`TimetableWidgetWideRenderTest` 12 例全过（Android 15，真实 RemoteViews 渲染 + 边界/颜色断言）：360×174 参考稿（整行+摘要条）、今日未完只显摘要条（全显与放不下隐藏）、今日结束=整行+摘要条、溢出标题只显示「共 N 节」、深浅色与 130% 字体/窄网格。测试导出的 PNG 因仪器测试后自动卸载未留档。
+- **未验证**：真机。

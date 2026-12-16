@@ -256,7 +256,7 @@ public final class TimetableWidgetWidePlan {
     }
 
     /**
-     * 组件高度换算成每栏最多几行。4×2/4×3 约两到三行，110dp 左右退化为一行；上下限收在 1～3。
+     * 组件高度换算成每栏最多几行。4×2 约两到三行，110dp 左右退化为一行；上下限收在 1～3。
      */
     public static int maxRows(int heightDp) {
         int rows = (heightDp - CHROME_DP) / ROW_DP;
