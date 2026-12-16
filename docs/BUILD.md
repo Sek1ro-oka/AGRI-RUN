@@ -104,6 +104,22 @@ keystore 与 `keystore.properties` 必须离线备份，不要提交到仓库。
   app\build\outputs\apk\release\app-release.apk
 ```
 
+### 签名方案：v1 / v2 / v3 全开
+
+`minSdk 29` 时 AGP 默认只签 v2，部分国产 ROM 的安装器只读 JAR 签名（`META-INF/*.RSA`），会把这类包装成「未签名 / 安装包校验不通过」，装不上或提示重新下载。`app/build.gradle` 的 `signingConfigs` 因此对 debug 与 release 都显式打开三种方案：v1（只认老签名的安装器）、v2（Android 7–8）、v3（Android 9+ 的密钥轮换校验），代价只是多几 KB 的 `META-INF` 文件。
+
+验证时要**显式指定最低 SDK**，否则 apksigner 只检查该 minSdk 真正需要的方案，看起来像「v1/v2 未启用」：
+
+```powershell
+# minSdk 29 的包：默认输出 v1 false / v2 false / v3 true，属正常（v3 已覆盖）
+& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify -v `
+  app\build\outputs\apk\release\app-release.apk
+
+# 从低版本看，三种方案应全部 true
+& "$env:ANDROID_HOME\build-tools\35.0.0\apksigner.bat" verify -v --min-sdk-version 21 `
+  app\build\outputs\apk\release\app-release.apk
+```
+
 ## 4. 安装与卸载
 
 ```bash

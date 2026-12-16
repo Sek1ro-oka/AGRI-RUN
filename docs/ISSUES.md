@@ -1113,3 +1113,22 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过（数字从各模块 `build/test-results/**/TEST-*.xml` 现汇总）；`:app:assembleDebug`、`:app:assembleDebugAndroidTest` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与 main 基线持平）；`git diff --check` 通过。
 - **模拟器实测（Android 15）**：`TimetableWidgetWideRenderTest` 12 例全过（Android 15，真实 RemoteViews 渲染 + 边界/颜色断言）：360×174 参考稿（整行+摘要条）、今日未完只显摘要条（全显与放不下隐藏）、今日结束=整行+摘要条、溢出标题只显示「共 N 节」、深浅色与 130% 字体/窄网格。测试导出的 PNG 因仪器测试后自动卸载未留档。
 - **未验证**：真机。
+
+## 2026-12-13 安装包在部分 ROM 上被判「未签名 / 校验不通过」
+
+需求来源：用户反馈（2026-12-13）「每次安装显示无签名」；PR #165 评审亦要求一并解决。
+
+原因：`minSdk 29` 时 AGP 8.9.2 默认只签 APK Signature Scheme v2。v2 块不在 ZIP 目录里，部分国产 ROM 的安装器只读 JAR 签名（`META-INF/*.RSA`），因此把只带 v2 的包判成未签名。已发布的 v0.14.6 正式包与本地 debug 包实测都是 `v1 false / v2 true / v3 false`。
+
+改动：
+
+| 位置 | 改动 |
+| --- | --- |
+| `app/build.gradle`、`location-probe/build.gradle` | `signingConfigs` 对 debug（以及配置了 keystore 时的 release）显式 `enableV1Signing/enableV2Signing/enableV3Signing true`，三种方案同时写进包；代价是多几 KB `META-INF` |
+| `docs/BUILD.md` | 新增「签名方案：v1 / v2 / v3 全开」一节：说明原因，并强调验证必须带 `--min-sdk-version 21`，否则 apksigner 只检查该 minSdk 真正需要的方案，会显示 `v1/v2 false` 而误判 |
+
+验证（分口径）：
+
+- **自动化/构建（本机）**：`:app:assembleDebug`、`:app:assembleRelease`（临时 keystore 试签，验证后删除）、`:location-probe:assembleDebug` 均成功；`apksigner verify -v --min-sdk-version 21` 对三个产物都报 `v1 true / v2 true / v3 true`。对照：不带该参数时（minSdk 29）只报 v3 true。
+- **真机（OPPO PJF110，Android 15）**：v1+v2+v3 的 debug 包 `adb install -r` 覆盖安装成功，应用正常启动。
+- **未验证**：在具体报过「校验不通过」的 ROM 上重装确认（本机只有这台 OPPO，adb 安装本来就不受 v1 影响）；正式包发布后的覆盖升级。
