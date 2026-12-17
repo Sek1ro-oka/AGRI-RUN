@@ -24,7 +24,7 @@ import java.util.List;
 
 /**
  * 课程表 4×2：今天剩余课程与下一个有课日，按可用高度纵向排布。
- * 日期与状态始终属于今天，只有今天的下一节课高亮；明日/下次有课日第 1 节优先整行卡片，
+ * 日期与状态始终属于今天；正在上课的课优先高亮，否则高亮今天的下一节；明日/下次有课日第 1 节优先整行卡片，
  * 第 2 节起（或在今日尚未结束/整行放不下时从第 1 节起）用单行摘要条。
  */
 public final class TimetableWidgetWideProvider extends AppWidgetProvider {
@@ -153,7 +153,7 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
             if (layout.todayRows > 0) {
                 views.addView(R.id.widgetWideGroups, groupViews(context,
                         context.getString(R.string.widget_timetable_today_title), "",
-                        plan.todayUpcoming(), layout.todayRows, plan.nextToday(), layout));
+                        plan.todayUpcoming(), layout.todayRows, plan.highlightedToday(), layout));
             }
             if (layout.nextFull || layout.nextSlim > 0) {
                 TimetableWidgetWidePlan.Day next = plan.nextDay();
@@ -309,8 +309,8 @@ public final class TimetableWidgetWideProvider extends AppWidgetProvider {
         row.setTextViewText(R.id.widgetWideRowPlace, course.location());
         row.setViewVisibility(R.id.widgetWideRowBadge, highlight || slot.live()
                 ? android.view.View.VISIBLE : android.view.View.GONE);
-        row.setTextViewText(R.id.widgetWideRowBadge, context.getString(highlight
-                ? R.string.widget_timetable_wide_next_badge : R.string.widget_timetable_in_class));
+        row.setTextViewText(R.id.widgetWideRowBadge, context.getString(slot.live()
+                ? R.string.widget_timetable_in_class : R.string.widget_timetable_wide_next_badge));
         row.setInt(R.id.widgetWideRowCard, "setBackgroundResource",
                 highlight ? R.drawable.bg_widget_wide_next : R.drawable.bg_widget_wide_course);
         int strong = ContextCompat.getColor(context,

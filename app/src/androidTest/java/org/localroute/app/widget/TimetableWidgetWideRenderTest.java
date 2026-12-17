@@ -177,17 +177,18 @@ public class TimetableWidgetWideRenderTest {
     }
 
     @Test
-    public void ongoingCourseIsNeutralAndOnlyNextTodayIsHighlighted() throws Exception {
+    public void ongoingCourseIsHighlightedAndNextTodayIsNeutral() throws Exception {
         seedTodayAndTomorrow();
         for (boolean dark : new boolean[] {false, true}) {
             View view = render("ongoing", dark, 330, 190, 10 * 60, 1f);
             assertText(view, R.id.widgetWideStatus, "剩余 2 节");
-            assertRow(group(view, 0), 0, "计算机组成原理 C", false, "正在上课");
-            assertRow(group(view, 0), 1, "微机系统与接口技术 A", true, "下一节");
-            // 最后一节正在上：今日 1 行 + 明日摘要条，未来课也不获得高亮。
+            // 正在上的课绿底高亮 + 「正在上课」徽标；下一节回到中性卡片、不带徽标。
+            assertRow(group(view, 0), 0, "计算机组成原理 C", true, "正在上课");
+            assertRow(group(view, 0), 1, "微机系统与接口技术 A", false, null);
+            // 最后一节正在上：同样高亮正在上的那节，明日摘要条不变。
             view = render("last-ongoing", dark, 330, 190, 14 * 60, 1f);
             assertText(view, R.id.widgetWideStatus, "剩余 1 节");
-            assertRow(group(view, 0), 0, "微机系统与接口技术 A", false, "正在上课");
+            assertRow(group(view, 0), 0, "微机系统与接口技术 A", true, "正在上课");
             assertText(group(view, 1), R.id.widgetWideGroupTitle, "明日课程 · 共 2 节");
             assertSlim(group(view, 1), 0, "操作系统 A", "09:50", "教3楼302");
             assertNull(rows(group(view, 1)).getChildAt(0).findViewById(R.id.widgetWideRowCard));
