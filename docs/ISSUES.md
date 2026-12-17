@@ -1132,3 +1132,20 @@ v0.10.0 之后并入 main 的两个 PR——#88 `a21168b`（课表连堂占位�
 - **自动化/构建（本机）**：`:app:assembleDebug`、`:app:assembleRelease`（临时 keystore 试签，验证后删除）、`:location-probe:assembleDebug` 均成功；`apksigner verify -v --min-sdk-version 21` 对三个产物都报 `v1 true / v2 true / v3 true`。对照：不带该参数时（minSdk 29）只报 v3 true。
 - **真机（OPPO PJF110，Android 15）**：v1+v2+v3 的 debug 包 `adb install -r` 覆盖安装成功，应用正常启动。
 - **未验证**：在具体报过「校验不通过」的 ROM 上重装确认（本机只有这台 OPPO，adb 安装本来就不受 v1 影响）；正式包发布后的覆盖升级。
+
+## 2026-12-17 宽版课程表：正在上课的课优先高亮
+
+需求来源：真机截图反馈——08:13 第 1 节正在进行时，绿色高亮给了下一节（09:50 计网），正在上的计组只有灰色「正在上课」徽标。用户指示：正在上课的卡片显示绿色，而非当前有课时高亮下一节。
+
+| 位置 | 改动 |
+| --- | --- |
+| `widget/TimetableWidgetWideProvider` | 今日组高亮目标由 `plan.nextToday()` 改为 `plan.highlightedToday()`（正在上的优先，没有正在上的才高亮下一节，回到 #166 之前的语义）；徽标文案改按课程状态判定：正在上课 →「正在上课」，高亮的下一节 →「下一节」；正在上课时下一节为中性卡片、不带徽标 |
+| 测试 | `TimetableWidgetWideRenderTest` 的 `ongoingCourseIsHighlightedAndNextTodayIsNeutral` 重写断言：正在上课=绿底 +「正在上课」，下一节=中性无徽标；其余用例不受影响 |
+
+已知取舍：① 本条取代 2026-12-11 节「只有今天下一节绿色高亮、正在上的课用徽标不抢高亮」的规则；正在上课时下一节不显示「下一节」徽标（按时间先后区分；无正在上的课时下一节仍是绿底 +「下一节」）；② 摘要条、头部、内边距与固定 4×2 等其他行为不变。
+
+验证（分口径）：
+
+- **自动化（本机）**：`:app:testDebugUnitTest` 761 条、`:route-core:test` 109 条、`:simulation-core:test` 55 条，合计 925 条，0 失败 0 错误 0 跳过；`:app:assembleDebug`、`:app:assembleDebugAndroidTest` BUILD SUCCESSFUL；`:app:lintDebug` 0 errors / 270 warnings（与 main 基线持平）；`git diff --check` 通过。
+- **模拟器实测（Android 15）**：`TimetableWidgetWideRenderTest` 12 例全过（含正在上课高亮新断言）。
+- **未验证**：真机。
